@@ -396,7 +396,7 @@
         '<td><div class="ops"><button class="btn sm ghost" data-dmove="' + d.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-dmove="' + d.id + ':1"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
         '<td><span class="status ' + (d.active ? 'active' : 'off') + '">' + (d.active ? '启用' : '停用') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm green" data-district-edit="' + d.id + '">编辑</button><button class="btn sm ghost" data-toggle="districts:' + d.id + '">' + (d.active ? '停用' : '启用') + '</button>' + (mc || tc ? '' : '<button class="btn sm ghost" data-del="districts:' + d.id + '">删除</button>') + '</div></td></tr>';
-    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商家注册（申请入驻）时选择所属商圈，可多选；多个商圈的门店可在商户端切换 · 已有门店或活动的商圈只能停用，不能删除</p>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商家注册（申请入驻）时选择所属商圈（单选），后台可在商户管理中修改 · 已有门店或活动的商圈只能停用，不能删除</p>';
     return h;
   }
 
@@ -564,11 +564,11 @@
   function editMerchant(id) {
     var m = id ? LSL.find('merchants', id) : { name: '', category: '', unit: '', contact: '', districts: [], memberType: '' };
     modal(id ? '编辑商户 · ' + m.name : '新增商户', field('门店名称', 'name', m.name, 'text', 'required') + '<div class="row">' + field('业态', 'category', m.category) + field('铺位号', 'unit', m.unit) + '</div>' + field('联系人', 'contact', m.contact) +
-      checks('所属商圈（可多选）', 'districts', distOpts(), m.districts) +
+      select('所属商圈', 'district', [{ v: '', t: '请选择' }].concat(distOpts()), (m.districts || [])[0] || '') +
       select('联合会会员', 'memberType', [{ v: '', t: '非会员' }].concat(LSL.MEMBER_TYPES.map(function (t) { return { v: t, t: t }; })), m.memberType),
       function (fd) {
-        var d = { name: fd.get('name'), category: fd.get('category'), unit: fd.get('unit'), contact: fd.get('contact'), districts: fd.getAll('districts'), memberType: fd.get('memberType') };
-        if (!d.districts.length) { toast('请至少选择一个商圈'); return false; }
+        var d = { name: fd.get('name'), category: fd.get('category'), unit: fd.get('unit'), contact: fd.get('contact'), districts: fd.get('district') ? [fd.get('district')] : [], memberType: fd.get('memberType') };
+        if (!d.districts.length) { toast('请选择所属商圈'); return false; }
         if (id) { d.id = id; LSL.upsert('merchants', d); LSL.log('编辑商户：' + d.name); toast('已保存'); }
         else { var nm = LSL.addMerchant(d); toast('已新增，绑定码 ' + nm.bindCode); }
       });

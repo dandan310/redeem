@@ -9,7 +9,7 @@
   var DB_KEY = 'lsl-points-db-v7';
   var SESSION_KEY = 'lsl-session';          // 商户登录凭证
   var CUR_KEY = 'lsl-current-merchant';     // 当前选中的门店（一个手机号可绑定多家店）
-  var DIST_KEY = 'lsl-current-district';    // 当前查看的商圈（门店可属于多个商圈）
+  var DIST_KEY = 'lsl-current-district';    // 当前查看的商圈（已绑定门店固定为所属商圈，游客可切换）
   var ADMIN_KEY = 'lsl-admin-session';      // 后台登录凭证
   var SMS_KEY = 'lsl-sms';                  // 验证码发送记录（演示用）
   var DAY = 86400000;
@@ -98,16 +98,16 @@
     var ago = function (d, h) { return t - d * DAY - (h || 0) * 3600000; };
     var later = function (d, h) { var x = new Date(t + d * DAY); x.setHours(h || 14, 0, 0, 0); return x.getTime(); };
 
-    // 商圈：后台「商圈管理」维护；门店可属于多个商圈，活动按商圈建立（不选商圈 = 全域活动）
+    // 商圈：后台「商圈管理」维护；门店只属于一个商圈（districts 数组只放一个），活动按商圈建立且可多选（不选商圈 = 全域活动）
     var districts = [
       { id: 'd1', name: 'CPI', desc: '', order: 1, active: true },
       { id: 'd2', name: '麓坊中心', desc: '', order: 2, active: true }
     ];
 
     var merchants = [
-      ['m1', '湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102', ['d1', 'd2'], '麓伴成员'], ['m2', '麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108', ['d1'], ''],
+      ['m1', '湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102', ['d1'], '麓伴成员'], ['m2', '麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108', ['d1'], ''],
       ['m3', '跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201', ['d2'], '麓荟成员'], ['m4', '水岸花事', '零售 · 花艺', '陈默', 'A-115', ['d1'], ''],
-      ['m5', '小麓书房', '文化 · 书店', '何川', 'C-003', ['d2'], ''], ['m6', '湖光骑行社', '运动 · 户外', '吴越', 'B-012', ['d1', 'd2'], '']
+      ['m5', '小麓书房', '文化 · 书店', '何川', 'C-003', ['d2'], ''], ['m6', '湖光骑行社', '运动 · 户外', '吴越', 'B-012', ['d2'], '']
     ].map(function (x, i) {
       return { id: x[0], name: x[1], category: x[2], contact: x[3], unit: x[4], code: 'LH00' + (i + 1), bindCode: String(2601 + i), districts: x[5], memberType: x[6],
         status: 'active', points: 0, sections: { donation: 0, synergy: 0, community: 0 }, donationCarry: 0, createdAt: ago(300 - i * 20) };
@@ -312,9 +312,13 @@
   /* ---------- 存储 ---------- */
   var cache = null;
   var listeners = [];
+  // 门店所属商圈只能单选：旧数据里选了多个的只保留第一个
+  function oneDistrict(db) {
+    (db.merchants || []).concat(db.applications || []).forEach(function (x) { if (x.districts && x.districts.length > 1) x.districts = x.districts.slice(0, 1); });
+  }
   function load() {
     if (cache) return cache;
-    try { var raw = localStorage.getItem(DB_KEY); if (raw) { cache = JSON.parse(raw); return cache; } } catch (e) { /* ignore */ }
+    try { var raw = localStorage.getItem(DB_KEY); if (raw) { cache = JSON.parse(raw); oneDistrict(cache); return cache; } } catch (e) { /* ignore */ }
     cache = seed(); save(true); return cache;
   }
   function save(silent) {
@@ -354,7 +358,7 @@
     /* ======== 商圈 ======== */
     districts: function () { return load().districts.filter(function (d) { return d.active; }).sort(function (a, b) { return a.order - b.order; }); },
     districtName: function (id) { var d = findIn(load().districts, id); return d ? d.name : ''; },
-    // 可切换的商圈：已绑定门店 = 门店所属商圈；游客 / 未绑定 = 全部商圈
+    // 可查看的商圈：已绑定门店 = 门店所属商圈（单个）；游客 / 未绑定 = 全部商圈，可切换
     myDistricts: function () {
       var c = LSL.current(), all = LSL.districts();
       if (!c || !c.merchant) return all;
@@ -477,7 +481,7 @@
     },
     apply: function (data) {
       var db = load();
-      var a = { id: uid('a'), name: data.name, category: data.category, contact: data.contact, phone: data.phone, unit: data.unit || '', districts: data.districts || [], userId: data.userId || '', status: 'pending', createdAt: now() };
+      var a = { id: uid('a'), name: data.name, category: data.category, contact: data.contact, phone: data.phone, unit: data.unit || '', districts: (data.districts || []).slice(0, 1), userId: data.userId || '', status: 'pending', createdAt: now() };
       db.applications.push(a); save(); return a;
     },
     setUserName: function (userId, name) { var u = findIn(load().users, userId); if (u) { u.name = name; save(); } },
@@ -660,7 +664,7 @@
     resetBindCode: function (mid) { var m = findIn(load().merchants, mid); if (m) { m.bindCode = randStr(4, '0123456789'); adminLog(load(), '重置绑定码：' + m.name); save(); } return m && m.bindCode; },
     addMerchant: function (data, silent) {
       var db = load();
-      var m = { id: uid('m'), name: data.name, category: data.category || '', contact: data.contact || '', unit: data.unit || '', districts: data.districts || [], memberType: data.memberType || '', code: 'LH' + String(100 + db.merchants.length + 1).slice(-3), bindCode: randStr(4, '0123456789'), status: 'active', points: 0, sections: { donation: 0, synergy: 0, community: 0 }, donationCarry: 0, createdAt: now() };
+      var m = { id: uid('m'), name: data.name, category: data.category || '', contact: data.contact || '', unit: data.unit || '', districts: (data.districts || []).slice(0, 1), memberType: data.memberType || '', code: 'LH' + String(100 + db.merchants.length + 1).slice(-3), bindCode: randStr(4, '0123456789'), status: 'active', points: 0, sections: { donation: 0, synergy: 0, community: 0 }, donationCarry: 0, createdAt: now() };
       db.merchants.push(m); if (!silent) { adminLog(db, '新增商户：' + m.name); save(); } return m;
     },
     // 商学院按到场名单发分（报名在麓客+小程序，名单确认后由运营在后台发放）；同一门店同一课程只发一次

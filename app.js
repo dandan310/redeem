@@ -364,7 +364,7 @@
     }
     var u = c.user, m = c.merchant;
     h += '<div class="me-head rv">' + ava(u.name || u.phone, 'var(--accent)') + '<div><b>' + esc(u.name || '未填称呼') + ' ' + memberBadge(m) + '</b><small>' + esc(maskPhone(u.phone)) + (m ? ' · ' + esc(m.name) + ' · ' + (c.member.role === 'owner' ? '店长' : '店员') : ' · 未绑定门店') + '</small></div></div>';
-    if (m) h += '<div class="me-district rv"><span class="mono">所属商圈</span><span class="list">' + ((m.districts || []).map(function (id) { return esc(LSL.districtName(id)); }).filter(Boolean).join(' · ') || '未设置') + '</span>' + districtChip() + '</div>';
+    if (m) h += '<div class="me-district rv"><span class="mono">所属商圈</span><span class="list">' + (esc(LSL.districtName((m.districts || [])[0])) || '未设置') + '</span></div>';
     if (m) {
       var annual = LSL.annual(m), lv = LSL.level(annual);
       h += '<div class="metrics rv" style="margin:0 0 20px"><div><span class="num">' + fmtNum(m.points) + '</span><div class="lbl">可用积分</div></div><div><span class="num">' + fmtNum(annual) + '</span><div class="lbl">年度贡献</div></div><div><span class="num">' + esc(lv.cur.name) + '</span><div class="lbl">年度等级</div></div></div>';
@@ -484,7 +484,7 @@
       h += '<div class="card rv"><div class="mono">NEW STORE · 新店入驻申请</div><form id="applyForm" style="margin-top:12px">' +
         '<label class="field"><span>门店名称 *</span><input name="name" required /></label>' +
         '<div class="row"><label class="field"><span>业态</span><select name="category"><option>餐饮 · 咖啡</option><option>餐饮 · 正餐</option><option>零售</option><option>运动 · 健身</option><option>文化 · 教育</option><option>生活服务</option></select></label><label class="field"><span>铺位号</span><input name="unit" placeholder="如 A-102" /></label></div>' +
-        '<div class="field"><span>所属商圈 *（可多选）</span><div class="radio-row">' + LSL.districts().map(function (d) { return '<label><input type="checkbox" name="districts" value="' + d.id + '" /> ' + esc(d.name) + '</label>'; }).join('') + '</div></div>' +
+        '<div class="field"><span>所属商圈 *</span><div class="radio-row">' + LSL.districts().map(function (d) { return '<label><input type="radio" name="districts" value="' + d.id + '" /> ' + esc(d.name) + '</label>'; }).join('') + '</div></div>' +
         '<div class="row"><label class="field"><span>联系人 *</span><input name="contact" required value="' + esc(u.name) + '" /></label><label class="field"><span>手机号</span><input value="' + esc(u.phone) + '" disabled /></label></div>' +
         '<button class="btn block" type="submit">提交入驻申请</button></form></div><button class="btn ghost block" style="margin-top:14px" data-bind-mode="code">← 返回选择已有门店</button>';
       return h;
