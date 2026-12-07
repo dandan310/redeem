@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 项目概况
+
+麓商联商户积分系统**演示版**：纯前端静态站点，没有构建步骤、没有依赖、没有测试和 lint。所有文件直接被浏览器加载（ES5 风格 IIFE，`'use strict'`，不用模块 / 打包器）。界面文案、注释、提交信息都用中文。
+
+产品说明、演示账号、积分规则、后台各栏目功能见 `README.md`；第一版功能清单见 `docs/`。改动功能时同步更新 README 中对应的描述。
+
+## 本地运行
+
+```bash
+python3 -m http.server 8000
+```
+
+- 商户端：`http://localhost:8000/index.html`（`?theme=<key>` 可指定视觉风格）
+- 运营后台：`http://localhost:8000/admin.html`（`#<栏目key>` 直达栏目，如 `#users`）
+
+需通过 HTTP 打开：`file://` 下两个页面可能无法共享 localStorage。验证改动用浏览器打开页面检查即可。
+
+## 架构
+
+两个独立页面共用一个数据层，脚本按固定顺序加载：`store.js` → `fx.js` → `app.js` / `admin.js`。
+
+- **`store.js` → `window.LSL`**：唯一的数据与业务逻辑层。整个数据库是一个 JSON 对象，存在 localStorage 键 `lsl-points-db-v6`；首次加载时由 `seed()` 生成演示数据。会话等另存于 `lsl-session`、`lsl-current-merchant`、`lsl-admin-session`、`lsl-sms`。
+  - 读：`LSL.db()` 返回内存缓存；写：直接改对象后调用 `LSL.save()`，或调用封装好的业务方法（审核、发分、兑换、绑定门店、后台账号管理等）。业务方法统一返回 `{ ok, msg, ... }`。
+  - `LSL.onChange(fn)`：本页保存（`'local'`）或另一个标签页通过 `storage` 事件改动（`'remote'`）时回调——商户端与后台就是靠它实时互通的。
+  - **积分发放的不变式**：发分时必须同时更新 `merchant.points`（可用积分）、`merchant.sections[板块]`（分项），并写一条 `ledger` 流水；年度贡献值 = 三个分项之和（`LSL.annual`），兑换只扣可用积分、不扣贡献值。新增发分 / 撤回路径时沿用已有内部函数，不要单独改某一项。
+  - 三大板块（`donation` / `synergy` / `community`）、等级档位、各类枚举都定义在文件顶部常量中，并通过 `LSL.SECTIONS` 等导出给两端。
+  - 后台权限判断（`LSL.isSuper()`、至少保留一名超级管理员等）在 store 方法内部做，UI 层只负责隐藏入口。
+  - 如果改动数据结构导致旧的 localStorage 数据不兼容，需要提升 `DB_KEY` 的版本号（并同步 README），或在控制台 `LSL.reset()` 恢复演示数据。
+- **`app.js`（商户端）**：模拟手机外框内的单页应用。`state.tab` 为底部 5 个 tab，`state.stack` 为二级页面栈（`push` / `back`）；`VIEWS` 表把视图名映射到返回 HTML 字符串的函数，`render()` 整体重写 `#page` 的 `innerHTML`，然后运行 `LSLFX.run`。交互全部通过 `#page` 上的一个委托点击监听，按 `data-*` 属性分发（`data-push`、`data-go`、`data-claim`……）——新增按钮时要把属性加进那个 `closest(...)` 选择器列表。需要登录 / 绑定门店的操作包在 `need(fn)` 里。所有插值文本要过 `esc()`。
+- **`admin.js`（运营后台）**：结构相同——`MENU` 定义侧栏，`cur` 由 URL hash 决定，`VIEWS[cur]()` 返回 HTML，`tabs` 记录各栏目内部子 tab（`data-tab="group:key"`），同样使用委托事件。`superOnly` 栏目对运营人员显示 403。
+- **`fx.js` → `window.LSLFX`**：粒子汇聚成字、滚动进场（`.rv`）、彩纸礼花。元素加 `data-fx` + `data-fx-key`，同一 key 只播放一次（数值变化时换 key 才会重播）。尊重 `prefers-reduced-motion`。
+- **视觉风格**：6 套主题共用同一套 DOM。`app.js` 中的 `THEMES` 定义每套主题的色板、粒子颜色与形状；`setTheme` 设置 `<html data-theme>` 并存到 localStorage `lsl-theme`。`styles.css` 是默认 `sweat` 风格 + 后台样式，`themes.css` 用 `[data-theme="..."]` 选择器覆盖其余 5 套。部分结构（如 `hero()`）按主题分支输出不同 HTML。新增主题需同时改 `THEMES`、`themes.css`、`index.html` 中桌面端的 `data-theme-pick` 按钮和 README 表格。
+
+## 注意
+
+这是演示版：验证码固定 `1234`、密码在前端用同步 SHA-256 校验、会话存在浏览器本地。不要把这些当作可上线的实现；README 末尾列出了正式版需要迁到服务端的部分。
