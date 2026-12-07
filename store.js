@@ -1,14 +1,15 @@
-/* 麓商联商户积分系统 · 共用数据层（v6）
+/* 麓商联商户积分系统 · 共用数据层（v7）
  * 商户端（index.html）与运营后台（admin.html）共用。
- * 演示版数据保存在浏览器 localStorage，键名 lsl-points-db-v6。
+ * 演示版数据保存在浏览器 localStorage，键名 lsl-points-db-v7。
  * 正式版这些逻辑全部迁到服务端：验证码、会话、密码校验都必须在服务器上完成。
  */
 (function (global) {
   'use strict';
 
-  var DB_KEY = 'lsl-points-db-v6';
+  var DB_KEY = 'lsl-points-db-v7';
   var SESSION_KEY = 'lsl-session';          // 商户登录凭证
   var CUR_KEY = 'lsl-current-merchant';     // 当前选中的门店（一个手机号可绑定多家店）
+  var DIST_KEY = 'lsl-current-district';    // 当前查看的商圈（门店可属于多个商圈）
   var ADMIN_KEY = 'lsl-admin-session';      // 后台登录凭证
   var SMS_KEY = 'lsl-sms';                  // 验证码发送记录（演示用）
   var DAY = 86400000;
@@ -17,30 +18,30 @@
   var DEMO_CODE = '1234';                   // 演示环境固定验证码
 
   /* ---------- 三大板块与积分规则（第一年试行方案） ---------- */
+  // 三大板块（名称固定）；各板块的说明、规则、上限、核验方式存在 db.content.rules，后台「内容管理 → 积分规则」可改
   var SECTIONS = [
-    { key: 'donation', name: '公益捐赠值', en: 'GIVING', color: 'var(--sec-donation)',
-      what: '通过麓湖社区发展基金会等指定公益渠道完成的捐赠',
-      rules: ['每捐赠 100 元计 10 分', '最低统计单位 100 元，不足部分年度内累计', '物资 / 服务捐赠按确认价值每 100 元计 10 分', '同一笔捐赠只计一个账户，退款同步撤回'],
-      verify: '基金会到账记录、捐赠证书或公益票据' },
-    { key: 'synergy', name: '商圈共生值', en: 'TOGETHER', color: 'var(--sec-synergy)',
-      what: '参与调研、商学院、商圈共创及联合活动',
-      rules: ['有效问卷每份 20 分，重点调研 30–100 分', '商学院到场 30 分，完成系列课程 +50 分', '担任分享嘉宾 100 分', '报名不计分，完成后发放'],
-      verify: '系统记录、现场签到及项目确认' },
-    { key: 'community', name: '社区参与值', en: 'NEIGHBOR', color: 'var(--sec-community)',
-      what: '参加社区活动、社区议事、志愿服务和社区共建项目',
-      rules: ['按活动要求完成计分', '共建项目（收捐点、物资支持）按负责人确认计分', '仅作参与记录，不作考核'],
-      verify: '活动签到、现场照片及负责人确认' }
+    { key: 'donation', name: '公益捐赠值', en: 'GIVING', color: 'var(--sec-donation)' },
+    { key: 'synergy', name: '商圈共生值', en: 'TOGETHER', color: 'var(--sec-synergy)' },
+    { key: 'community', name: '社区参与值', en: 'NEIGHBOR', color: 'var(--sec-community)' }
   ];
-  var FORMS = ['线上参与', '线下市集', '公益捐赠', '商学院课程', '社区活动'];
+  var FORMS = ['线上参与', '线下市集', '商学院课程', '社区活动'];
   var LEVELS = [
     { min: 0, name: '新芽', en: 'SEED' }, { min: 200, name: '同行', en: 'RUNNER' }, { min: 500, name: '共建', en: 'BUILDER' },
     { min: 1000, name: '共生', en: 'PARTNER' }, { min: 2000, name: '灯塔', en: 'BEACON' }
   ];
-  var REWARD_CATS = ['曝光推广', '空间场地', '经营服务', '活动福利'];
-  var LEAD_TYPES = ['品牌入驻', '活动合作', '赞助支持', '场地合作', '其他'];
-  var LEAD_STATUS = { 'new': '未联系', contacted: '已联系', deal: '已合作', invalid: '无效' };
-  var STAT_METRICS = { merchants: '入驻商户数（自动）', activities: '本月开放活动数（自动）', courses: '本月商学院课程数（自动）', points: '累计发放积分（自动）', donation: '公益捐赠累计金额（自动）' };
-  var LINKS = { tasks: '参与页', academy: '商学院', mall: '兑换页', about: '关于我们', data: '我的数据', '': '不跳转' };
+  var REWARD_CATS = ['经营服务', '曝光推广', '活动福利'];
+  // 入会申请：麓客商业与机构联合会（麓伴 / 麓荟），后台人工审核；会员在商户端只做身份标识
+  var MEMBER_TYPES = ['麓伴成员', '麓荟成员'];
+  var LEAD_STATUS = { 'new': '待审核', contacted: '已联系', approved: '已通过', invalid: '未通过' };
+  // 首页统计数据：系统自动统计的口径（商户端数字下方会显示口径说明）
+  var STAT_METRICS = {
+    merchants: { name: '入驻商户数', note: '状态为正常的入驻门店' },
+    activities: { name: '本月开放活动数', note: '当前开放报名的活动' },
+    donation: { name: '公益项目已筹金额', note: '各公益项目已确认到账金额之和' },
+    points: { name: '累计发放积分', note: '审核通过后发放的积分合计' },
+    members: { name: '联合会会员数', note: '审核通过的麓伴 / 麓荟成员门店' }
+  };
+  var LINKS = { tasks: '本月活动', charity: '公益参与', mall: '兑换页', join: '加入联合会', rules: '积分规则', about: '关于我们', data: '我的数据', academy: '商学院（麓客+小程序）', '': '不跳转' };
   var ADMIN_ROLES = { 'super': '超级管理员', ops: '运营人员' };
 
   /* ---------- 工具 ---------- */
@@ -97,12 +98,18 @@
     var ago = function (d, h) { return t - d * DAY - (h || 0) * 3600000; };
     var later = function (d, h) { var x = new Date(t + d * DAY); x.setHours(h || 14, 0, 0, 0); return x.getTime(); };
 
+    // 商圈：后台「商圈管理」维护；门店可属于多个商圈，活动按商圈建立（不选商圈 = 全域活动）
+    var districts = [
+      { id: 'd1', name: 'CPI', desc: '', order: 1, active: true },
+      { id: 'd2', name: '麓坊中心', desc: '', order: 2, active: true }
+    ];
+
     var merchants = [
-      ['m1', '湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102'], ['m2', '麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108'],
-      ['m3', '跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201'], ['m4', '水岸花事', '零售 · 花艺', '陈默', 'A-115'],
-      ['m5', '小麓书房', '文化 · 书店', '何川', 'C-003'], ['m6', '湖光骑行社', '运动 · 户外', '吴越', 'B-012']
+      ['m1', '湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102', ['d1', 'd2'], '麓伴成员'], ['m2', '麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108', ['d1'], ''],
+      ['m3', '跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201', ['d2'], '麓荟成员'], ['m4', '水岸花事', '零售 · 花艺', '陈默', 'A-115', ['d1'], ''],
+      ['m5', '小麓书房', '文化 · 书店', '何川', 'C-003', ['d2'], ''], ['m6', '湖光骑行社', '运动 · 户外', '吴越', 'B-012', ['d1', 'd2'], '']
     ].map(function (x, i) {
-      return { id: x[0], name: x[1], category: x[2], contact: x[3], unit: x[4], code: 'LH00' + (i + 1), bindCode: String(2601 + i),
+      return { id: x[0], name: x[1], category: x[2], contact: x[3], unit: x[4], code: 'LH00' + (i + 1), bindCode: String(2601 + i), districts: x[5], memberType: x[6],
         status: 'active', points: 0, sections: { donation: 0, synergy: 0, community: 0 }, donationCarry: 0, createdAt: ago(300 - i * 20) };
     });
 
@@ -120,72 +127,116 @@
     var pend = addUser('13900000009', '阿南', null, null, null, 1);
     members.push({ id: 'mb' + (members.length + 1), userId: pend.id, merchantId: 'm5', role: 'staff', status: 'pending', note: '新来的店员，负责周末班', photo: '', createdAt: ago(0, 6) });
 
+    // 本月活动：districts 为空 = 全域活动；signup / join / finish 写清报名、参与、完成要求
     var tasks = [
-      { id: 't1', title: '麓湖社区发展基金会 · 冬日温暖捐', section: 'donation', form: '公益捐赠', points: 10, pointsText: '每 100 元 10 分', verify: '基金会到账记录 / 捐赠证书', desc: '通过基金会指定渠道捐赠，凭到账截图或证书申报，物资捐赠按确认价值折算。', needAmount: true },
-      { id: 't2', title: '社区旧衣物资收捐点', section: 'community', form: '社区活动', points: 40, pointsText: '40 分 / 月', verify: '负责人确认 + 现场照片', desc: '门店设置收捐点满一个月，由社区负责人确认后计分。' },
-      { id: 't3', title: '商圈消费体验问卷', section: 'synergy', form: '线上参与', points: 20, pointsText: '20 分 / 份', verify: '系统记录', desc: '填写本季度商圈消费体验问卷，有效问卷每份 20 分。' },
-      { id: 't4', title: '重点调研 · 夜间经济访谈', section: 'synergy', form: '线上参与', points: 60, pointsText: '30–100 分', verify: '项目确认', desc: '参与 45 分钟深度访谈，按调研深度确认 30–100 分。' },
-      { id: 't6', title: '周末湖畔市集 · 联合摆摊', section: 'synergy', form: '线下市集', points: 50, pointsText: '50 分 / 场', verify: '现场签到 + 项目确认', desc: '周六湖畔草坪联合市集，完成整场出摊后计分。' },
-      { id: 't7', title: '社区议事会 · 街区公共空间', section: 'community', form: '社区活动', points: 20, pointsText: '20 分 / 次', verify: '活动签到', desc: '参与月度社区议事，讨论街区外摆与公共空间。' },
-      { id: 't8', title: '湖岸净滩志愿行动', section: 'community', form: '社区活动', points: 30, pointsText: '30 分 / 次', verify: '活动签到 + 现场照片', desc: '周日早 8 点集合，完成 2 小时净滩志愿服务。' },
-      { id: 't9', title: '商学院分享嘉宾招募', section: 'synergy', form: '商学院课程', points: 100, pointsText: '100 分', verify: '项目确认', desc: '分享你的经营经验，担任一期商学院分享嘉宾。' }
+      { id: 't2', title: '社区旧衣物资收捐点', section: 'community', form: '社区活动', districts: [], points: 40, pointsText: '40 分 / 月', verify: '负责人确认 + 现场照片',
+        desc: '门店设置旧衣物资收捐点，满一个月由社区负责人确认。', signup: '联系社区负责人领取收捐箱', join: '门店内摆放收捐箱，每周交接一次物资', finish: '连续设置满 1 个月，负责人确认后计分' },
+      { id: 't3', title: '商圈消费体验问卷', section: 'synergy', form: '线上参与', districts: ['d1'], points: 20, pointsText: '20 分 / 份', verify: '系统记录',
+        desc: 'CPI 商圈本季度消费体验问卷。', signup: '无需报名', join: '在线填写问卷，约 8 分钟', finish: '提交有效问卷后申报，核验通过计分' },
+      { id: 't4', title: '重点调研 · 夜间经济访谈', section: 'synergy', form: '线上参与', districts: ['d2'], points: 60, pointsText: '30–100 分', verify: '项目确认',
+        desc: '麓坊中心夜间经营情况深度访谈。', signup: '在本页申报意向，工作人员联系约时间', join: '参加 45 分钟访谈', finish: '访谈完成，按调研深度确认 30–100 分' },
+      { id: 't6', title: '周末湖畔市集 · 联合摆摊', section: 'synergy', form: '线下市集', districts: ['d1'], points: 50, pointsText: '50 分 / 场', verify: '现场签到 + 项目确认',
+        desc: '周六 CPI 湖畔草坪联合市集。', signup: '联系活动运营报名，确认摊位', join: '周六 10:00–18:00 出摊', finish: '完成整场出摊并现场签到后计分' },
+      { id: 't7', title: '社区议事会 · 街区公共空间', section: 'community', form: '社区活动', districts: [], points: 20, pointsText: '20 分 / 次', verify: '活动签到',
+        desc: '月度社区议事，讨论街区外摆与公共空间。', signup: '无需报名，现场签到', join: '每月最后一个周三 19:00', finish: '全程参会并签到后计分' },
+      { id: 't8', title: '湖岸净滩志愿行动', section: 'community', form: '社区活动', districts: ['d2'], points: 30, pointsText: '30 分 / 次', verify: '活动签到 + 现场照片',
+        desc: '麓坊中心湖岸净滩志愿服务。', signup: '联系活动运营报名', join: '周日早 8 点集合，2 小时', finish: '完成服务并签到、上传现场照片后计分' },
+      { id: 't9', title: '商学院分享嘉宾招募', section: 'synergy', form: '商学院课程', districts: [], points: 100, pointsText: '100 分', verify: '项目确认',
+        desc: '分享你的经营经验，担任一期商学院分享嘉宾。', signup: '申报意向，商学院负责人联系确认', join: '准备并完成一期 30 分钟分享', finish: '分享完成，项目确认后计分' }
     ].map(function (x) { x.active = true; x.createdAt = ago(9); return x; });
 
+    // 兑换权益：只保留能实际交付的；写清兑换条件与有效期
     var rewards = [
-      { id: 'r1', name: '商圈公众号推文露出', desc: '麓商联公众号月度推文中一个商户位', cost: 300, stock: 4, category: '曝光推广' },
-      { id: 'r2', name: '湖畔草坪活动场地 · 半天', desc: '用于品牌活动 / 快闪，需提前 7 天预约', cost: 500, stock: 2, category: '空间场地' },
-      { id: 'r3', name: '导视屏轮播广告 · 7 天', desc: '商圈入口导视屏每日轮播', cost: 200, stock: 6, category: '曝光推广' },
-      { id: 'r4', name: '商学院进阶课席位', desc: '季度进阶课程 1 个席位', cost: 150, stock: 10, category: '经营服务' },
-      { id: 'r5', name: '门店摄影服务 1 次', desc: '专业摄影师上门拍摄 20 张精修', cost: 400, stock: 3, category: '经营服务' },
-      { id: 'r6', name: '市集摊位优先权', desc: '下月湖畔市集优先选位', cost: 80, stock: 12, category: '活动福利' }
+      { id: 'r1', name: '商学院课程席位', desc: '麓客+ 商学院任选一节课程 1 个席位', cost: 150, stock: 10, category: '经营服务', cond: '每店每季度限兑 2 次', valid: '兑换后 90 天内使用' },
+      { id: 'r2', name: '门店拍摄剪辑服务', desc: '专业团队上门拍摄，交付 1 条 60 秒短视频 + 10 张精修', cost: 400, stock: 3, category: '经营服务', cond: '需提前 14 天预约档期', valid: '兑换后 60 天内完成拍摄' },
+      { id: 'r3', name: '点评达人探店', desc: '邀请 1 位本地点评达人到店探店并发布笔记', cost: 300, stock: 4, category: '曝光推广', cond: '门店需正常营业满 3 个月', valid: '兑换后 60 天内安排' }
     ].map(function (x) { x.active = true; x.createdAt = ago(9); return x; });
+
+    // 公益项目（参考腾讯公益）：商户选择项目参与，捐赠后上传凭证申报，审核通过发放公益捐赠值
+    var charity = [
+      { id: 'cp1', title: '冬日温暖捐', org: '麓湖社区发展基金会', summary: '为社区困难家庭送去过冬物资', desc: '为社区内的独居老人与困难家庭筹集棉被、取暖器等过冬物资，由基金会统一采购、志愿者入户发放。',
+        guide: '通过麓湖社区发展基金会官方渠道捐赠（备注门店名称），保存到账截图或捐赠证书后，在本页上传申报。', target: 50000, raised: 32600, donors: 41, image: scene('lake') },
+      { id: 'cp2', title: '社区图书角共建', org: '麓湖社区发展基金会', summary: '在社区公共空间设立 10 个图书角', desc: '在社区活动中心、湖畔步道等公共空间设立 10 个开放图书角，接受图书与书架捐赠，物资按确认价值折算。',
+        guide: '捐款或捐赠图书 / 书架均可。物资捐赠由工作人员确认价值后折算计分。', target: 30000, raised: 9800, donors: 17, image: scene('class') },
+      { id: 'cp3', title: '湖岸生态守护', org: '麓湖社区发展基金会', summary: '湖岸植被修复与净滩行动', desc: '支持湖岸植被修复与每月净滩行动所需的工具、物资与专业指导。',
+        guide: '通过基金会官方渠道捐赠后上传凭证；也可报名「湖岸净滩志愿行动」参与。', target: 20000, raised: 4300, donors: 9, image: scene('run') }
+    ].map(function (x, i) { x.active = true; x.order = i + 1; x.createdAt = ago(20 - i); return x; });
 
     var staff = [
       { id: 's1', name: '陈晨', title: '商户服务经理', duties: '商户入驻、门店绑定、积分申报问题', phone: '028-6000-0101', wechat: 'lsl_chenchen', color: '#e8501f' },
       { id: 's2', name: '刘洋', title: '活动运营', duties: '活动报名、湖畔市集、社区议事', phone: '028-6000-0102', wechat: 'lsl_liuyang', color: '#5f7d14' },
       { id: 's3', name: '孙悦', title: '公益项目专员', duties: '基金会捐赠、公益票据、收捐点', phone: '028-6000-0103', wechat: 'lsl_sunyue', color: '#1597a6' },
-      { id: 's4', name: '王磊', title: '商学院负责人', duties: '课程安排、导师邀请、签到发分', phone: '028-6000-0104', wechat: 'lsl_wanglei', color: '#7a4fb3' },
-      { id: 's5', name: '赵敏', title: '权益履约', duties: '积分兑换、推广位排期、场地预约', phone: '028-6000-0105', wechat: 'lsl_zhaomin', color: '#c48a1c' }
+      { id: 's4', name: '王磊', title: '商学院负责人', duties: '课程安排、到场名单与发分', phone: '028-6000-0104', wechat: 'lsl_wanglei', color: '#7a4fb3' },
+      { id: 's5', name: '赵敏', title: '权益履约', duties: '积分兑换、拍摄与探店排期', phone: '028-6000-0105', wechat: 'lsl_zhaomin', color: '#c48a1c' }
     ].map(function (x, i) { x.visible = true; x.order = i + 1; x.photo = ''; return x; });
 
+    // 商学院：课程在麓客+小程序报名；后台按到场名单发分
     var academy = {
-      mentors: [
-        { id: 'am1', name: '何川', title: '小麓书房主理人', tags: '社群运营 · 会员制', intro: '把一家社区书店做成邻里会客厅，会员复购率 60%。', photo: '' },
-        { id: 'am2', name: '许妍', title: '跃动瑜伽创始人', tags: '私域运营 · 活动策划', intro: '从 0 到 2000 人的社群，一套能复制的活动 SOP。', photo: '' },
-        { id: 'am3', name: '周舟', title: '品牌设计顾问', tags: '门店视觉 · 内容拍摄', intro: '小店也能有好看的门头和朋友圈，教你用手机拍出质感。', photo: '' }
-      ],
-      past: [
-        { id: 'ap1', title: '小店如何做私域', date: ago(28), mentorId: 'am2', summary: '42 位店主到场，现场搭好了各自的会员群欢迎语。', image: scene('class') },
-        { id: 'ap2', title: '门店陈列与橱窗', date: ago(56), mentorId: 'am3', summary: '实地走访 5 家门店，给出改造前后对比。', image: scene('market') },
-        { id: 'ap3', title: '社区店的会员制', date: ago(84), mentorId: 'am1', summary: '会员权益怎么设计，才能让邻居愿意每周都来。', image: scene('lake') }
-      ],
+      link: '#小程序://麓客+/ylk9ZK9DSML1QaC',
       courses: [
-        { id: 'ac1', title: '小店私域与会员运营', mentorId: 'am2', start: later(3, 14), place: '麓坊中心 2F 多功能厅', seats: 30, points: 30, desc: '会员分层、社群欢迎语、复购活动设计，带上手机现场实操。' },
-        { id: 'ac2', title: '用手机拍出门店质感', mentorId: 'am3', start: later(10, 15), place: '湖畔草坪 · 户外', seats: 20, points: 30, desc: '光线、构图、修图三步，课后交作业可获点评。' },
-        { id: 'ac3', title: '社区店的节日营销', mentorId: 'am1', start: later(17, 14), place: '小麓书房', seats: 25, points: 30, desc: '元旦与春节档期的联合活动怎么做，商户之间如何互相导流。' }
+        { id: 'ac1', title: '小店私域与会员运营', teacher: '许妍', start: later(3, 14), place: '麓坊中心 2F 多功能厅', points: 30, desc: '会员分层、社群欢迎语、复购活动设计。', awarded: [] },
+        { id: 'ac2', title: '用手机拍出门店质感', teacher: '周舟', start: later(10, 15), place: '湖畔草坪 · 户外', points: 30, desc: '光线、构图、修图三步。', awarded: [] },
+        { id: 'ac0', title: '门店陈列与橱窗', teacher: '周舟', start: ago(12, -15), place: '小麓书房', points: 30, desc: '实地走访门店，给出改造前后对比。', awarded: ['m1', 'm3', 'm5'] }
       ].map(function (c) { c.active = true; return c; })
     };
 
+    var friends = [
+      ['lululemon', 'SPORTSWEAR'], ['DJI 大疆', 'CONTENT'], ['迪卡侬', 'CO-BRAND'], ['Brompton', 'VENUE'],
+      ['蔚来', 'SPONSOR'], ['卡士酸奶', 'SPONSOR'], ['昆仑山矿泉水', 'SPONSOR'], ['农夫山泉', 'SPONSOR'],
+      ['复利活动医学中心', 'PARTNER'], ['华西天府医院', 'PARTNER'], ['BlackRoll', 'GEAR'], ['ZEEKR 极氪汽车', 'CO-BRAND'],
+      ['理想汽车', 'SPONSOR'], ['查普艺设艺', 'CONTENT'], ['Luxe Land', 'ECOSYSTEM'], ['AURA 光氧健身', 'VENUE'],
+      ['安泊酒店', 'VENUE'], ['SIGMA 适马相机', 'GEAR'], ['泛海水上俱乐部', 'PARTNER'], ['萤游文旅', 'ECOSYSTEM']
+    ].map(function (x, i) { return { id: 'f' + (i + 1), name: x[0], tag: x[1] }; });
+
     var db = {
-      version: 6,
+      version: 7,
+      districts: districts,
       merchants: merchants, users: users, members: members, sessions: [],
-      tasks: tasks, rewards: rewards, claims: [], ledger: [], orders: [], signups: [], leads: [],
+      tasks: tasks, rewards: rewards, charity: charity, claims: [], ledger: [], orders: [], leads: [],
       applications: [
-        { id: 'a1', name: '湖畔精酿小馆', category: '餐饮 · 酒馆', contact: '赵一舟', phone: '13100008807', unit: 'B-110', userId: '', status: 'pending', createdAt: ago(1, 3) }
+        { id: 'a1', name: '湖畔精酿小馆', category: '餐饮 · 酒馆', contact: '赵一舟', phone: '13100008807', unit: 'B-110', districts: ['d1'], userId: '', status: 'pending', createdAt: ago(1, 3) }
       ],
       staff: staff,
       academy: academy,
       content: {
         carousel: [
-          { id: 'cs1', image: scene('market'), title: '周末湖畔市集 · 报名中', sub: '完成整场出摊 +50 商圈共生值', link: 'tasks' },
-          { id: 'cs2', image: scene('class'), title: '商学院 · 小店私域与会员运营', sub: '到场签到 +30 分', link: 'academy' },
-          { id: 'cs3', image: scene('lake'), title: '冬日温暖捐', sub: '每捐赠 100 元计 10 分', link: 'tasks' }
+          { id: 'cs1', image: scene('lake'), title: '冬日温暖捐', sub: '选择公益项目，捐赠后上传凭证申报', link: 'charity' },
+          { id: 'cs2', image: scene('market'), title: '周末湖畔市集 · 报名中', sub: '完成整场出摊 +50 商圈共生值', link: 'tasks' }
         ],
         stats: [
-          { id: 'st1', label: '入驻商户', mode: 'auto', metric: 'merchants', value: '', unit: '家', link: 'about' },
-          { id: 'st2', label: '公益捐赠累计', mode: 'manual', metric: 'donation', value: '12,800', unit: '元', link: 'tasks' },
-          { id: 'st3', label: '本月活动', mode: 'auto', metric: 'activities', value: '', unit: '场', link: 'tasks' }
+          { id: 'st1', label: '入驻商户', mode: 'auto', metric: 'merchants', value: '', unit: '家', note: '', link: 'about' },
+          { id: 'st2', label: '公益已筹', mode: 'auto', metric: 'donation', value: '', unit: '元', note: '', link: 'charity' },
+          { id: 'st3', label: '本月活动', mode: 'auto', metric: 'activities', value: '', unit: '场', note: '', link: 'tasks' }
         ],
+        // 三大板块规则：confirmed 为 false 时，商户端提示「试行分值，以最终确认规则为准」
+        rules: {
+          confirmed: false,
+          donation: { what: '通过麓湖社区发展基金会等指定公益渠道完成的捐赠', brief: '每捐赠 100 元计 10 分',
+            rules: ['每捐赠 100 元计 10 分', '最低统计单位 100 元，不足部分年度内累计', '物资 / 服务捐赠按确认价值每 100 元计 10 分', '同一笔捐赠只计一个账户，退款同步撤回'],
+            cap: '待确认', verify: '基金会到账记录、捐赠证书或公益票据' },
+          synergy: { what: '参与调研、商学院、商圈共创及联合活动', brief: '问卷 20 分起，商学院到场 30 分',
+            rules: ['有效问卷每份 20 分，重点调研 30–100 分', '商学院到场 30 分，完成系列课程 +50 分', '担任分享嘉宾 100 分', '报名不计分，完成后发放'],
+            cap: '待确认', verify: '系统记录、现场签到及项目确认' },
+          community: { what: '参加社区活动、社区议事、志愿服务和社区共建项目', brief: '按活动要求完成计分',
+            rules: ['按活动要求完成计分', '共建项目（收捐点、物资支持）按负责人确认计分', '仅作参与记录，不作考核'],
+            cap: '待确认', verify: '活动签到、现场照片及负责人确认' }
+        },
+        // 入会：首页圆圈入口进入；会员简介待提供
+        join: {
+          title: '麓客商业与机构联合会',
+          intro: '（会员简介待提供）麓客商业与机构联合会连接麓湖的商户、品牌与机构，一起做生意、做公益、做社区。',
+          nonMember: ['登录并绑定门店后即可查看积分', '参与活动、公益项目并申报积分', '用积分兑换经营与曝光权益'],
+          member: ['包含非会员的全部功能', '麓伴 / 麓荟成员身份标识', '更多会员权益待公布']
+        },
+        friends: friends,
+        follow: {
+          title: '期待你的加入',
+          items: [
+            { id: 'q1', name: '小红书', handle: '', image: '' },
+            { id: 'q2', name: '微信公众号', handle: '', image: '' },
+            { id: 'q3', name: '小助理', handle: '', image: '' }
+          ]
+        },
         about: {
           intro: '麓商联是麓湖商户的共同体：把商户、社区和公益连在一起。在这里，每一次参与都被记录，每一份贡献都有回报。',
           mission: '让在麓湖开店的人，彼此认识、互相帮忙、一起变好。'
@@ -194,15 +245,6 @@
           { id: 'tp1', name: '入驻与门店绑定', staffId: 's1' }, { id: 'tp2', name: '积分申报与审核', staffId: 's1' },
           { id: 'tp3', name: '活动报名 / 市集', staffId: 's2' }, { id: 'tp4', name: '公益捐赠与票据', staffId: 's3' },
           { id: 'tp5', name: '商学院课程', staffId: 's4' }, { id: 'tp6', name: '积分兑换与履约', staffId: 's5' }
-        ]
-      },
-      panel: {
-        title: '圈里新鲜事', month: monthLabel(t),
-        metrics: [{ label: '本月新入驻', value: '6', unit: '家' }, { label: '公益捐赠累计', value: '12,800', unit: '元' }, { label: '社区活动', value: '9', unit: '场' }],
-        notices: [
-          { id: 'n1', text: '本周六湖畔市集开放报名，参与商户可获商圈共生值 50 分。', date: ago(1) },
-          { id: 'n2', text: '冬日温暖捐已开启，捐赠凭证请在「参与」页提交申报。', date: ago(3) },
-          { id: 'n3', text: '商学院本月主题：小店私域与会员运营。', date: ago(6) }
         ]
       },
       admins: [],
@@ -218,31 +260,26 @@
 
     // 历史流水
     var hist = [
-      ['m1', 'donation', 80, '基金会捐赠 800 元', 120], ['m1', 'synergy', 30, '商学院 · 门店陈列课到场', 60], ['m1', 'synergy', 50, '完成系列课程', 40],
-      ['m1', 'community', 40, '社区收捐点 · 10 月', 20], ['m1', 'synergy', 20, '商圈问卷', 4], ['m1', 'community', 30, '湖岸净滩志愿行动', 2], ['m1', 'donation', 100, '基金会捐赠 1000 元', 6],
-      ['m2', 'donation', 50, '基金会捐赠 500 元', 90], ['m2', 'synergy', 50, '湖畔市集联合摆摊', 30], ['m2', 'synergy', 50, '湖畔市集联合摆摊', 6], ['m2', 'community', 20, '社区议事会', 3],
-      ['m3', 'donation', 200, '基金会捐赠 2000 元', 150], ['m3', 'synergy', 100, '商学院分享嘉宾', 80], ['m3', 'synergy', 80, '重点调研 · 运动社群', 50],
-      ['m3', 'community', 30, '湖岸净滩志愿行动', 35], ['m3', 'community', 40, '社区收捐点 · 10 月', 18], ['m3', 'synergy', 30, '商学院到场', 5], ['m3', 'community', 30, '社区跑团领跑', 1],
+      ['m1', 'donation', 80, '公益 · 冬日温暖捐 800 元', 120], ['m1', 'synergy', 30, '商学院到场 · 门店陈列与橱窗', 12], ['m1', 'synergy', 50, '完成系列课程', 40],
+      ['m1', 'community', 40, '社区收捐点 · 10 月', 20], ['m1', 'synergy', 20, '商圈问卷', 4], ['m1', 'community', 30, '湖岸净滩志愿行动', 2], ['m1', 'donation', 100, '公益 · 社区图书角共建 1000 元', 6],
+      ['m2', 'donation', 50, '公益 · 冬日温暖捐 500 元', 90], ['m2', 'synergy', 50, '湖畔市集联合摆摊', 30], ['m2', 'synergy', 50, '湖畔市集联合摆摊', 6], ['m2', 'community', 20, '社区议事会', 3],
+      ['m3', 'donation', 200, '公益 · 湖岸生态守护 2000 元', 150], ['m3', 'synergy', 100, '商学院分享嘉宾', 80], ['m3', 'synergy', 80, '重点调研 · 运动社群', 50],
+      ['m3', 'community', 30, '湖岸净滩志愿行动', 35], ['m3', 'community', 40, '社区收捐点 · 10 月', 18], ['m3', 'synergy', 30, '商学院到场 · 门店陈列与橱窗', 12], ['m3', 'community', 30, '社区跑团领跑', 1],
       ['m4', 'synergy', 20, '商圈问卷', 70], ['m4', 'community', 20, '社区议事会', 8],
-      ['m5', 'donation', 30, '图书捐赠（确认价值 300 元）', 100], ['m5', 'synergy', 30, '商学院到场', 45], ['m5', 'community', 20, '社区读书会', 7],
-      ['m6', 'donation', 60, '基金会捐赠 600 元', 200], ['m6', 'synergy', 60, '重点调研 · 骑行路线', 110], ['m6', 'community', 30, '湖岸净滩志愿行动', 35], ['m6', 'synergy', 50, '湖畔市集联合摆摊', 2]
+      ['m5', 'donation', 30, '图书捐赠（确认价值 300 元）', 100], ['m5', 'synergy', 30, '商学院到场 · 门店陈列与橱窗', 12], ['m5', 'community', 20, '社区读书会', 7],
+      ['m6', 'donation', 60, '公益 · 冬日温暖捐 600 元', 200], ['m6', 'synergy', 60, '重点调研 · 骑行路线', 110], ['m6', 'community', 30, '湖岸净滩志愿行动', 35], ['m6', 'synergy', 50, '湖畔市集联合摆摊', 2]
     ];
     hist.forEach(function (h) { grant(db, h[0], h[1], h[2], h[3], ago(h[4], 2)); });
-    [['m1', 'r6', 25, '已完成'], ['m3', 'r1', 12, '处理中'], ['m6', 'r6', 1, '待处理']].forEach(function (o) { redeemInto(db, o[0], o[1], '', ago(o[2], 1), o[3]); });
+    [['m1', 'r1', 25, '已完成'], ['m3', 'r3', 12, '处理中'], ['m6', 'r1', 1, '待处理']].forEach(function (o) { redeemInto(db, o[0], o[1], '', ago(o[2], 1), o[3]); });
 
     db.claims.push(
-      { id: 'c1', merchantId: 'm2', userId: 'u3', taskId: 't1', section: 'donation', title: '麓湖社区发展基金会 · 冬日温暖捐', amount: 650, points: 60, note: '基金会小程序转账，附到账截图。', image: '', status: 'pending', createdAt: ago(0, 4) },
+      { id: 'c1', merchantId: 'm2', userId: 'u3', projectId: 'cp1', section: 'donation', title: '公益 · 冬日温暖捐', amount: 650, points: 60, note: '基金会小程序转账，附到账截图。', image: '', status: 'pending', createdAt: ago(0, 4) },
       { id: 'c2', merchantId: 'm4', userId: 'u5', taskId: 't6', section: 'synergy', title: '周末湖畔市集 · 联合摆摊', points: 50, note: '本月第一周市集全天出摊。', image: '', status: 'pending', createdAt: ago(1, 2) },
       { id: 'c3', merchantId: 'm1', userId: 'u1', taskId: 't3', section: 'synergy', title: '商圈消费体验问卷', points: 20, note: '已在线填写。', image: '', status: 'pending', createdAt: ago(0, 1) }
     );
-    db.signups.push(
-      { id: 'sg1', courseId: 'ac1', userId: 'u3', merchantId: 'm2', status: 'signed', createdAt: ago(1) },
-      { id: 'sg2', courseId: 'ac1', userId: 'u4', merchantId: 'm3', status: 'signed', createdAt: ago(2) },
-      { id: 'sg3', courseId: 'ac2', userId: 'u6', merchantId: 'm5', status: 'signed', createdAt: ago(1) }
-    );
     db.leads.push(
-      { id: 'ld1', name: '王先生', company: '山野咖啡烘焙', phone: '13612345678', type: '品牌入驻', message: '想了解麓湖的铺位和入驻流程。', status: 'new', note: '', createdAt: ago(0, 3) },
-      { id: 'ld2', name: '刘女士', company: '城市跑团', phone: '13787654321', type: '活动合作', message: '想在湖边办一场晨跑活动，寻求商户联合。', status: 'contacted', note: '已加微信，下周见面', createdAt: ago(4) }
+      { id: 'ld1', name: '王先生', company: '山野咖啡烘焙', phone: '13612345678', type: '麓伴成员', status: 'new', note: '', createdAt: ago(0, 3) },
+      { id: 'ld2', name: '许妍', company: '跃动瑜伽馆', phone: '13800000003', type: '麓荟成员', status: 'approved', note: '已通过，门店已标记会员', createdAt: ago(20) }
     );
     return db;
   }
@@ -306,12 +343,31 @@
 
   /* ---------- 对外 API ---------- */
   var LSL = {
-    SECTIONS: SECTIONS, FORMS: FORMS, LEVELS: LEVELS, REWARD_CATS: REWARD_CATS, LEAD_TYPES: LEAD_TYPES, LEAD_STATUS: LEAD_STATUS,
+    SECTIONS: SECTIONS, FORMS: FORMS, LEVELS: LEVELS, REWARD_CATS: REWARD_CATS, MEMBER_TYPES: MEMBER_TYPES, LEAD_STATUS: LEAD_STATUS,
     STAT_METRICS: STAT_METRICS, LINKS: LINKS, ADMIN_ROLES: ADMIN_ROLES, DEMO_CODE: DEMO_CODE,
     section: sectionOf, level: level, annual: annual, monthLabel: monthLabel, sameMonth: sameMonth, scene: scene, uid: uid,
     db: load, save: function () { return save(); },
     onChange: function (fn) { listeners.push(fn); },
-    reset: function () { cache = seed(); save(); ls(SESSION_KEY, null); ls(CUR_KEY, null); ls(ADMIN_KEY, null); return '已恢复初始演示数据'; },
+    reset: function () { cache = seed(); save(); ls(SESSION_KEY, null); ls(CUR_KEY, null); ls(DIST_KEY, null); ls(ADMIN_KEY, null); return '已恢复初始演示数据'; },
+    rules: function () { return load().content.rules; },
+
+    /* ======== 商圈 ======== */
+    districts: function () { return load().districts.filter(function (d) { return d.active; }).sort(function (a, b) { return a.order - b.order; }); },
+    districtName: function (id) { var d = findIn(load().districts, id); return d ? d.name : ''; },
+    // 可切换的商圈：已绑定门店 = 门店所属商圈；游客 / 未绑定 = 全部商圈
+    myDistricts: function () {
+      var c = LSL.current(), all = LSL.districts();
+      if (!c || !c.merchant) return all;
+      var mine = all.filter(function (d) { return (c.merchant.districts || []).indexOf(d.id) >= 0; });
+      return mine.length ? mine : all;
+    },
+    currentDistrict: function () {
+      var list = LSL.myDistricts(), id = ls(DIST_KEY);
+      return list.filter(function (d) { return d.id === id; })[0] || list[0] || null;
+    },
+    setDistrict: function (id) { ls(DIST_KEY, id); },
+    // 活动是否属于某商圈；districts 为空的是全域活动
+    isGlobalTask: function (t) { return !t.districts || !t.districts.length; },
     find: function (list, id) { return findIn(load()[list], id); },
 
     monthEarned: function (mid) {
@@ -327,11 +383,16 @@
       var v = {
         merchants: function () { return db.merchants.filter(function (m) { return m.status === 'active'; }).length; },
         activities: function () { return db.tasks.filter(function (x) { return x.active; }).length; },
-        courses: function () { return db.academy.courses.filter(function (c) { return c.active && sameMonth(c.start, t); }).length; },
+        donation: function () { return db.charity.reduce(function (s, p) { return s + (Number(p.raised) || 0); }, 0); },
         points: function () { return db.ledger.filter(function (l) { return l.type === 'earn'; }).reduce(function (s, l) { return s + l.points; }, 0); },
-        donation: function () { return db.merchants.reduce(function (s, m) { return s + (m.sections.donation || 0); }, 0) * 10; }
+        members: function () { return db.merchants.filter(function (m) { return m.memberType; }).length; }
       }[st.metric];
       return v ? Number(v()).toLocaleString('en-US') : st.value;
+    },
+    // 统计口径说明：后台填写的优先，否则用系统自动统计的默认口径
+    statNote: function (st) {
+      if (st.note) return st.note;
+      return st.mode === 'manual' ? '运营手动填写' : (STAT_METRICS[st.metric] || {}).note || '';
     },
 
     /* ======== 商户端：手机号 + 验证码登录 ======== */
@@ -416,7 +477,7 @@
     },
     apply: function (data) {
       var db = load();
-      var a = { id: uid('a'), name: data.name, category: data.category, contact: data.contact, phone: data.phone, unit: data.unit || '', userId: data.userId || '', status: 'pending', createdAt: now() };
+      var a = { id: uid('a'), name: data.name, category: data.category, contact: data.contact, phone: data.phone, unit: data.unit || '', districts: data.districts || [], userId: data.userId || '', status: 'pending', createdAt: now() };
       db.applications.push(a); save(); return a;
     },
     setUserName: function (userId, name) { var u = findIn(load().users, userId); if (u) { u.name = name; save(); } },
@@ -424,36 +485,45 @@
     submitClaim: function (data) {
       var db = load(), task = findIn(db.tasks, data.taskId);
       if (!task) return { ok: false, msg: '参与内容不存在' };
-      var pts = task.points;
-      if (task.needAmount) {
-        var amt = Math.max(0, Math.floor(Number(data.amount) || 0));
-        if (!amt) return { ok: false, msg: '请填写捐赠金额' };
-        pts = Math.floor(amt / 100) * 10;
-      }
-      var c = { id: uid('c'), merchantId: data.merchantId, userId: data.userId || '', taskId: task.id, section: task.section, title: task.title, amount: data.amount ? Number(data.amount) : undefined, points: pts, note: data.note || '', image: data.image || '', status: 'pending', createdAt: now() };
+      var c = { id: uid('c'), merchantId: data.merchantId, userId: data.userId || '', taskId: task.id, section: task.section, title: task.title, points: task.points, note: data.note || '', image: data.image || '', status: 'pending', createdAt: now() };
+      db.claims.push(c); save(); return { ok: true, claim: c };
+    },
+    // 公益项目捐赠申报：每 100 元计 10 分（审核时按年度累计余额折算）
+    submitCharity: function (data) {
+      var db = load(), p = findIn(db.charity, data.projectId);
+      if (!p || !p.active) return { ok: false, msg: '公益项目不存在或已结束' };
+      var amt = Math.max(0, Math.floor(Number(data.amount) || 0));
+      if (!amt) return { ok: false, msg: '请填写捐赠金额' };
+      if (!data.image) return { ok: false, msg: '请上传到账截图或捐赠证书' };
+      var c = { id: uid('c'), merchantId: data.merchantId, userId: data.userId || '', projectId: p.id, section: 'donation', title: '公益 · ' + p.title, amount: amt, points: Math.floor(amt / 100) * 10, note: data.note || '', image: data.image, status: 'pending', createdAt: now() };
       db.claims.push(c); save(); return { ok: true, claim: c };
     },
     redeem: function (mid, rid, userId) { var r = redeemInto(load(), mid, rid, userId); if (r.ok) save(); return r; },
 
-    /* 商学院报名：报名不计分，到场签到后发放 */
-    signupsOf: function (courseId) { return load().signups.filter(function (s) { return s.courseId === courseId && s.status !== 'cancelled'; }); },
-    signup: function (courseId, userId, mid) {
-      var db = load(), c = findIn(db.academy.courses, courseId);
-      if (!c || !c.active) return { ok: false, msg: '课程不存在或已结束' };
-      if (db.signups.some(function (s) { return s.courseId === courseId && s.merchantId === mid && s.status !== 'cancelled'; })) return { ok: false, msg: '本店已报名该课程' };
-      if (LSL.signupsOf(courseId).length >= c.seats) return { ok: false, msg: '名额已满' };
-      db.signups.push({ id: uid('sg'), courseId: courseId, userId: userId, merchantId: mid, status: 'signed', createdAt: now() });
-      save(); return { ok: true };
-    },
-    cancelSignup: function (id) { var s = findIn(load().signups, id); if (s && s.status === 'signed') { s.status = 'cancelled'; save(); } },
-
+    /* 入会申请：麓伴 / 麓荟成员，后台人工审核 */
     submitLead: function (d) {
       if (!d.name || !LSL.validPhone(d.phone)) return { ok: false, msg: '请填写姓名和正确的手机号' };
+      if (!d.company) return { ok: false, msg: '请填写公司 / 品牌名' };
+      if (MEMBER_TYPES.indexOf(d.type) < 0) return { ok: false, msg: '请选择会员类型' };
       var db = load();
-      var dup = db.leads.some(function (l) { return l.phone === d.phone && now() - l.createdAt < 10 * 60000; });
-      if (dup) return { ok: false, msg: '已收到你的信息，我们会尽快联系你' };
-      db.leads.unshift({ id: uid('ld'), name: d.name, company: d.company || '', phone: d.phone, type: d.type || '其他', message: d.message || '', status: 'new', note: '', createdAt: now() });
+      var dup = db.leads.some(function (l) { return l.phone === d.phone && l.status === 'new'; });
+      if (dup) return { ok: false, msg: '该手机号已有申请在审核中' };
+      db.leads.unshift({ id: uid('ld'), name: d.name, company: d.company, phone: d.phone, type: d.type, status: 'new', note: '', createdAt: now() });
       save(); return { ok: true };
+    },
+    // 该手机号绑定的门店（用于入会审核通过后标记会员）
+    merchantsOfPhone: function (phone) {
+      var db = load(), u = db.users.filter(function (x) { return x.phone === phone; })[0];
+      if (!u) return [];
+      return db.members.filter(function (x) { return x.userId === u.id && x.status === 'active'; }).map(function (x) { return findIn(db.merchants, x.merchantId); }).filter(Boolean);
+    },
+    setLeadStatus: function (id, status) {
+      var db = load(), l = findIn(db.leads, id); if (!l) return { ok: false };
+      l.status = status; l.reviewedAt = now();
+      var marked = [];
+      if (status === 'approved') LSL.merchantsOfPhone(l.phone).forEach(function (m) { m.memberType = l.type; marked.push(m.name); });
+      adminLog(db, '入会申请：' + l.name + '（' + l.company + '）→ ' + LEAD_STATUS[status] + (marked.length ? '，标记会员门店：' + marked.join('、') : ''));
+      save(); return { ok: true, marked: marked };
     },
 
     /* ======== 运营后台：账号与权限 ======== */
@@ -539,6 +609,8 @@
       }
       c.status = 'approved'; c.points = pts; c.reviewedAt = now();
       if (pts > 0) grant(db, c.merchantId, c.section, pts, c.title, now(), c.id);
+      var pj = c.projectId && findIn(db.charity, c.projectId);
+      if (pj) { pj.raised = (Number(pj.raised) || 0) + (c.amount || 0); pj.donors = (pj.donors || 0) + 1; }
       adminLog(db, '通过积分申报：' + m.name + ' · ' + c.title + ' +' + pts); save(); return { ok: true, points: pts };
     },
     rejectClaim: function (cid, reason) {
@@ -552,6 +624,8 @@
       var m = findIn(db.merchants, c.merchantId);
       m.points -= c.points; m.sections[c.section] = Math.max(0, (m.sections[c.section] || 0) - c.points);
       db.ledger.push({ id: uid('l'), merchantId: m.id, type: 'revoke', section: c.section, points: -c.points, title: '撤回 · ' + c.title, createdAt: now(), refId: c.id });
+      var pj = c.projectId && findIn(db.charity, c.projectId);
+      if (pj) { pj.raised = Math.max(0, (Number(pj.raised) || 0) - (c.amount || 0)); pj.donors = Math.max(0, (pj.donors || 0) - 1); }
       c.status = 'revoked'; adminLog(db, '撤回积分：' + m.name + ' · ' + c.title); save(); return { ok: true };
     },
     reviewApplication: function (aid, pass) {
@@ -560,7 +634,7 @@
       a.status = pass ? 'approved' : 'rejected'; a.reviewedAt = now();
       var m = null;
       if (pass) {
-        m = LSL.addMerchant({ name: a.name, category: a.category, contact: a.contact, unit: a.unit }, true);
+        m = LSL.addMerchant({ name: a.name, category: a.category, contact: a.contact, unit: a.unit, districts: a.districts }, true);
         a.merchantId = m.id;
         if (a.userId) db.members.push({ id: uid('mb'), userId: a.userId, merchantId: m.id, role: 'owner', status: 'active', note: '入驻申请', photo: '', createdAt: now() });
       }
@@ -586,16 +660,22 @@
     resetBindCode: function (mid) { var m = findIn(load().merchants, mid); if (m) { m.bindCode = randStr(4, '0123456789'); adminLog(load(), '重置绑定码：' + m.name); save(); } return m && m.bindCode; },
     addMerchant: function (data, silent) {
       var db = load();
-      var m = { id: uid('m'), name: data.name, category: data.category || '', contact: data.contact || '', unit: data.unit || '', code: 'LH' + String(100 + db.merchants.length + 1).slice(-3), bindCode: randStr(4, '0123456789'), status: 'active', points: 0, sections: { donation: 0, synergy: 0, community: 0 }, donationCarry: 0, createdAt: now() };
+      var m = { id: uid('m'), name: data.name, category: data.category || '', contact: data.contact || '', unit: data.unit || '', districts: data.districts || [], memberType: data.memberType || '', code: 'LH' + String(100 + db.merchants.length + 1).slice(-3), bindCode: randStr(4, '0123456789'), status: 'active', points: 0, sections: { donation: 0, synergy: 0, community: 0 }, donationCarry: 0, createdAt: now() };
       db.merchants.push(m); if (!silent) { adminLog(db, '新增商户：' + m.name); save(); } return m;
     },
-    checkIn: function (signupId) {
-      var db = load(), s = findIn(db.signups, signupId);
-      if (!s || s.status !== 'signed') return { ok: false };
-      var c = findIn(db.academy.courses, s.courseId);
-      s.status = 'checked'; s.checkedAt = now();
-      grant(db, s.merchantId, 'synergy', c.points || 30, '商学院到场 · ' + c.title, now(), s.id);
-      adminLog(db, '课程签到发分：' + c.title); save(); return { ok: true, points: c.points || 30 };
+    // 商学院按到场名单发分（报名在麓客+小程序，名单确认后由运营在后台发放）；同一门店同一课程只发一次
+    awardCourse: function (courseId, mids) {
+      var db = load(), c = findIn(db.academy.courses, courseId);
+      if (!c) return { ok: false, msg: '课程不存在' };
+      c.awarded = c.awarded || [];
+      var done = [];
+      (mids || []).forEach(function (mid) {
+        if (c.awarded.indexOf(mid) >= 0 || !findIn(db.merchants, mid)) return;
+        grant(db, mid, 'synergy', c.points || 0, '商学院到场 · ' + c.title, now(), c.id);
+        c.awarded.push(mid); done.push(mid);
+      });
+      if (done.length) adminLog(db, '商学院到场发分：' + c.title + ' · ' + done.length + ' 家门店 · 每家 +' + (c.points || 0));
+      save(); return { ok: true, count: done.length, points: c.points || 0 };
     },
     upsert: function (list, item) {
       var db = load(), arr = list.split('.').reduce(function (o, k) { return o[k]; }, db);

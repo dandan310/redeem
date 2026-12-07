@@ -3,7 +3,6 @@
  * 默认风格「热汗」参照麓客热汗圈 LETS SWEAT（浅色）：米白底、墨黑描边倾斜卡片、
  * 荧光绿马克笔底条、橙红点缀、粗黑标题、窄体数字、等宽字距标签、错位阴影按钮。
  */
-@font-face { font-family: "PressStart"; src: url("fonts/press-start-2p-latin.woff2") format("woff2"); font-display: swap; unicode-range: U+0000-00FF, U+2190-21FF, U+2600-26FF; }
 
 :root {
   --bg: #ece9e0; --surface: #f6f4ee; --surface-2: #e3dfd3; --field: #f8f6f1;
@@ -136,12 +135,6 @@ body.mp { background-color: #e2ded3; background-image: radial-gradient(rgba(20, 
 .stage-note p { color: #4b473e; font-size: 13px; margin-bottom: 10px; }
 .stage-note .mono { color: #8a8578; }
 .stage-note .marker::after { background: #c8f04a; }
-.theme-pick { display: grid; gap: 8px; margin: 18px 0; }
-.theme-pick button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 2px solid #141414; background: #f6f4ee; font-weight: 800; font-size: 13px; text-align: left; color: #141414; }
-.theme-pick button.on { background: #141414; color: #fff; box-shadow: 4px 4px 0 #c8f04a; }
-.theme-pick .sw { display: flex; flex: none; }
-.theme-pick .sw i { width: 14px; height: 14px; display: block; border: 1px solid rgba(0, 0, 0, .25); }
-.theme-pick small { font-weight: 500; opacity: .65; margin-left: auto; font-size: 11px; }
 .stage-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .stage-links a { font-size: 13px; font-weight: 800; border: 2px solid #141414; padding: 8px 14px; background: #fff; box-shadow: 4px 4px 0 #c8f04a; color: #141414; }
 
@@ -182,7 +175,6 @@ body.mp { background-color: #e2ded3; background-image: radial-gradient(rgba(20, 
 .hero-tag { font-family: var(--f-num); color: var(--accent); font-size: 22px; letter-spacing: .03em; display: flex; align-items: center; gap: 10px; }
 .hero-tag::before { content: ""; width: 14px; height: 14px; border: 4px solid var(--ink); border-radius: 50%; }
 .hero .dotgrid { position: absolute; right: -6px; top: 26px; width: 110px; height: 90px; z-index: -1; background-image: radial-gradient(rgba(20, 20, 20, .22) 1px, transparent 1.2px); background-size: 10px 10px; }
-.hero-art { display: none; }
 
 .store-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 0; padding: 10px 0; border-top: 2px dashed var(--line-soft); }
 .store-line .name { font-size: 17px; font-weight: 900; }
@@ -395,11 +387,6 @@ body.mp { background-color: #e2ded3; background-image: radial-gradient(rgba(20, 
 .menu-item small { font-weight: 600; color: var(--muted); font-size: 12px; }
 .menu-item::after { content: "›"; color: var(--muted); font-size: 20px; line-height: 1; margin-left: 4px; }
 .menu-item .r { margin-left: auto; }
-.theme-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.theme-list button { padding: 10px; text-align: left; font-weight: 800; font-size: 13px; border: var(--card-bd); border-radius: var(--r); background: var(--surface); }
-.theme-list button.on { outline: 3px solid var(--accent); outline-offset: 1px; }
-.theme-list .sw { display: flex; margin-bottom: 6px; }
-.theme-list .sw i { flex: 1; height: 14px; display: block; }
 
 .footer-note { margin-top: 30px; text-align: center; padding: 18px 0 6px; border-top: 2px solid var(--line-soft); }
 .footer-note .mono { margin-top: 10px; display: block; letter-spacing: .1em; }
@@ -530,3 +517,11 @@ table.tbl { width: 100%; border-collapse: collapse; background: var(--surface); 
   .marker::after, .hero-band, .live, .fly, .band, .tabbar button.on svg, .band-track { animation: none; }
 }
 .sec-head b i { font-style: normal; }
+
+/* 后台：多选框（商圈、发分名单） */
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 4px 0; }
+.checks label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.checks input { width: 16px; height: 16px; accent-color: var(--accent); }
+.checks.col { flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
+.checks.col label.done { opacity: .55; }
+.checks small { color: var(--muted); }

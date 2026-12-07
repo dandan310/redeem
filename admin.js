@@ -5,20 +5,22 @@
   var $root = document.getElementById('root');
   var $side, $main;
   var cur = (location.hash || '#review').slice(1);
-  var tabs = { academy: 'courses', content: 'carousel', leads: 'all' };
+  var tabs = { content: 'carousel', leads: 'all' };
 
   var MENU = [
     { grp: '业务' },
     { key: 'review', name: '审核中心', en: 'REVIEW' },
     { key: 'merchants', name: '商户管理', en: 'MERCHANTS' },
-    { key: 'tasks', name: '积分任务', en: 'TASKS' },
+    { key: 'districts', name: '商圈管理', en: 'DISTRICTS' },
+    { key: 'tasks', name: '本月活动', en: 'TASKS' },
+    { key: 'charity', name: '公益项目', en: 'CHARITY' },
     { key: 'rewards', name: '权益兑换', en: 'REWARDS' },
     { key: 'orders', name: '兑换订单', en: 'ORDERS' },
     { key: 'academy', name: '商学院', en: 'ACADEMY' },
     { grp: '内容' },
     { key: 'content', name: '内容管理', en: 'CONTENT' },
     { key: 'staff', name: '工作人员', en: 'STAFF' },
-    { key: 'leads', name: '合作留资', en: 'LEADS' },
+    { key: 'leads', name: '入会申请', en: 'JOIN' },
     { grp: '数据' },
     { key: 'stats', name: '数据统计', en: 'STATS' },
     { grp: '系统', superOnly: true },
@@ -34,7 +36,8 @@
   function chip(sec) { var s = LSL.section(sec); return s ? '<span class="chip ' + s.key + '">' + s.name + '</span>' : '<span class="chip plain">—</span>'; }
   function mName(id) { var m = LSL.find('merchants', id); return m ? m.name : '（已删除）'; }
   function uPhone(id) { var u = LSL.find('users', id); return u ? u.phone : '—'; }
-  function mentorName(id) { var x = LSL.db().academy.mentors.filter(function (m) { return m.id === id; })[0]; return x ? x.name : '—'; }
+  function dNames(ids) { return (ids || []).map(function (id) { return LSL.districtName(id); }).filter(Boolean).join(' · '); }
+  function dCell(ids) { return ids && ids.length ? esc(dNames(ids)) : '<span class="chip plain">全域</span>'; }
   function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2000); }
   function fxNum(cls, val, key, colors) {
     return '<span class="' + cls + '" data-fx data-fx-key="' + esc(key) + '" data-fx-step="2" data-fx-duration="2000"' + (colors ? ' data-fx-colors="' + colors + '"' : '') + '><span class="fx-line">' + val + '</span></span>';
@@ -71,6 +74,14 @@
       return '<option value="' + esc(v) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + esc(t) + '</option>';
     }).join('') + '</select></label>';
   }
+  // 多选（FormData.getAll 读取）
+  function checks(label, name, opts, vals, hint) {
+    vals = vals || [];
+    return '<div class="field"><span>' + label + '</span><div class="checks">' + opts.map(function (o) {
+      return '<label><input type="checkbox" name="' + name + '" value="' + esc(o.v) + '"' + (vals.indexOf(o.v) >= 0 ? ' checked' : '') + ' /> ' + esc(o.t) + '</label>';
+    }).join('') + '</div>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
+  }
+  function distOpts() { return LSL.db().districts.map(function (d) { return { v: d.id, t: d.name + (d.active ? '' : '（停用）') }; }); }
   function upload(label, name, val, wide) {
     return '<label class="field"><span>' + label + '</span><label class="upload" data-upload="' + name + '" data-wide="' + (wide ? 1 : 0) + '"><input type="file" accept="image/*" hidden /><input type="hidden" name="' + name + '" value="' + esc(val || '') + '" /><span>' + (val ? '<img src="' + val + '" alt="" />点击更换' : '＋ 点击上传图片') + '</span></label></label>';
   }
@@ -152,7 +163,8 @@
     var badge = {
       review: db.claims.filter(function (c) { return c.status === 'pending'; }).length + db.applications.filter(function (a) { return a.status === 'pending'; }).length + db.members.filter(function (m) { return m.status === 'pending'; }).length,
       orders: db.orders.filter(function (o) { return o.status === '待处理'; }).length,
-      leads: db.leads.filter(function (l) { return l.status === 'new'; }).length
+      leads: db.leads.filter(function (l) { return l.status === 'new'; }).length,
+      charity: 0
     };
     var n = 0;
     $side.innerHTML = MENU.filter(function (x) { return !x.superOnly || sup; }).map(function (x) {
@@ -183,8 +195,8 @@
     var h = head('审核中心', apps.length + mbs.length + claims.length + ' 项待处理');
 
     h += '<div class="a-sub">新店入驻申请 <span class="mono">' + apps.length + ' PENDING</span></div>';
-    h += apps.length ? '<table class="tbl rv"><tr><th>门店</th><th>业态 / 铺位</th><th>联系人</th><th>提交时间</th><th>操作</th></tr>' + apps.map(function (a) {
-      return '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.category) + '<br><small>' + esc(a.unit || '—') + '</small></td><td>' + esc(a.contact) + ' <small>' + esc(a.phone) + '</small></td><td><small>' + fmtDate(a.createdAt) + '</small></td>' +
+    h += apps.length ? '<table class="tbl rv"><tr><th>门店</th><th>业态 / 铺位</th><th>所属商圈</th><th>联系人</th><th>提交时间</th><th>操作</th></tr>' + apps.map(function (a) {
+      return '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.category) + '<br><small>' + esc(a.unit || '—') + '</small></td><td>' + esc(dNames(a.districts) || '—') + '</td><td>' + esc(a.contact) + ' <small>' + esc(a.phone) + '</small></td><td><small>' + fmtDate(a.createdAt) + '</small></td>' +
         '<td><div class="ops"><button class="btn sm" data-app-pass="' + a.id + '">通过</button><button class="btn sm ghost" data-app-reject="' + a.id + '">拒绝</button></div></td></tr>';
     }).join('') + '</table>' : '<div class="card empty rv">暂无待审核入驻申请</div>';
 
@@ -197,7 +209,7 @@
 
     h += '<div class="a-sub">积分申报审核 <span class="mono">' + claims.length + ' PENDING</span></div>';
     h += claims.length ? '<table class="tbl rv"><tr><th>商户</th><th>所属板块</th><th>参与内容</th><th>材料</th><th>发放分值</th><th>操作</th></tr>' + claims.map(function (c) {
-      var hint = c.section === 'donation' && c.amount ? '<br><small>捐赠 ' + c.amount + ' 元，分值不改则按年度累计余额自动折算</small>' : '';
+      var hint = c.section === 'donation' && c.amount ? '<br><small>捐赠 ' + c.amount + ' 元，分值不改则按年度累计余额自动折算' + (c.projectId ? '；通过后计入项目已筹金额' : '') + '</small>' : '';
       return '<tr><td><b>' + esc(mName(c.merchantId)) + '</b><br><small>' + fmtDate(c.createdAt) + (c.userId ? ' · ' + esc(uPhone(c.userId)) : '') + '</small></td><td>' + chip(c.section) + '</td><td>' + esc(c.title) + hint + '</td>' +
         '<td>' + (c.image ? '<img class="thumb" src="' + c.image + '" data-view alt="" />' : '') + '<small>' + esc(c.note || '—') + '</small></td>' +
         '<td><input class="inline" type="number" min="0" value="' + c.points + '" id="pts_' + c.id + '" /></td>' +
@@ -218,11 +230,11 @@
     var db = LSL.db(), list = db.merchants.slice().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); });
     var h = head('商户管理', list.length + ' 家商户');
     h += '<div class="a-sub">全部商户档案 <button class="btn sm" data-add-merchant>＋ 新增商户</button></div>';
-    h += '<table class="tbl rv"><tr><th>编号</th><th>门店</th><th>成员</th><th>绑定码</th><th>可用积分</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>等级</th><th>操作</th></tr>' + list.map(function (m) {
+    h += '<table class="tbl rv"><tr><th>编号</th><th>门店</th><th>所属商圈</th><th>会员</th><th>成员</th><th>绑定码</th><th>可用积分</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>等级</th><th>操作</th></tr>' + list.map(function (m) {
       var a = LSL.annual(m), lv = LSL.level(a), cnt = db.members.filter(function (x) { return x.merchantId === m.id && x.status === 'active'; }).length;
-      return '<tr><td class="mono">' + esc(m.code) + '</td><td><b>' + esc(m.name) + '</b><br><small>' + esc(m.category) + ' · ' + esc(m.unit || '—') + '</small></td><td>' + cnt + ' 人</td><td class="mono" style="font-size:13px;color:var(--ink)">' + esc(m.bindCode) + '</td>' +
+      return '<tr><td class="mono">' + esc(m.code) + '</td><td><b>' + esc(m.name) + '</b><br><small>' + esc(m.category) + ' · ' + esc(m.unit || '—') + '</small></td><td>' + esc(dNames(m.districts) || '—') + '</td><td>' + (m.memberType ? '<span class="chip synergy">' + esc(m.memberType) + '</span>' : '<small>—</small>') + '</td><td>' + cnt + ' 人</td><td class="mono" style="font-size:13px;color:var(--ink)">' + esc(m.bindCode) + '</td>' +
         '<td class="num">' + fmtNum(m.points) + '</td>' + LSL.SECTIONS.map(function (s) { return '<td class="num" style="color:' + s.color + '">' + (m.sections[s.key] || 0) + '</td>'; }).join('') +
-        '<td class="num">' + fmtNum(a) + '</td><td><span class="chip plain">Lv.' + (lv.idx + 1) + ' ' + lv.cur.name + '</span></td><td><div class="ops"><button class="btn sm green" data-members="' + m.id + '">成员</button><button class="btn sm ghost" data-rebind="' + m.id + '">重置绑定码</button></div></td></tr>';
+        '<td class="num">' + fmtNum(a) + '</td><td><span class="chip plain">Lv.' + (lv.idx + 1) + ' ' + lv.cur.name + '</span></td><td><div class="ops"><button class="btn sm" data-merchant-edit="' + m.id + '">编辑</button><button class="btn sm green" data-members="' + m.id + '">成员</button><button class="btn sm ghost" data-rebind="' + m.id + '">重置绑定码</button></div></td></tr>';
     }).join('') + '</table>';
     h += '<p class="mono" style="margin-top:12px;letter-spacing:.08em">年度贡献值 = 三大板块分项之和 · 等级按 200 / 500 / 1000 / 2000 分档 · 店员输入绑定码即可绑定门店</p>';
     return h;
@@ -250,24 +262,24 @@
   /* ---------- 积分任务 / 权益 / 订单 ---------- */
   function vTasks() {
     var db = LSL.db();
-    var h = head('积分任务', db.tasks.filter(function (t) { return t.active; }).length + ' 项开放中');
-    h += '<div class="a-sub">本月参与内容 <button class="btn sm" data-task-edit="">＋ 新建任务</button></div>';
-    h += '<table class="tbl rv"><tr><th>内容</th><th>所属板块</th><th>参与形式</th><th>积分值</th><th>核验方式</th><th>状态</th><th>操作</th></tr>' + db.tasks.map(function (t) {
-      return '<tr><td><b>' + esc(t.title) + '</b><br><small>' + esc(t.desc) + '</small></td><td>' + chip(t.section) + '</td><td>' + esc(t.form) + '</td><td><span class="num">' + t.points + '</span><br><small>' + esc(t.pointsText) + '</small></td><td><small>' + esc(t.verify) + '</small></td>' +
+    var h = head('本月活动', db.tasks.filter(function (t) { return t.active; }).length + ' 项开放中');
+    h += '<div class="a-sub">活动按商圈建立 <button class="btn sm" data-task-edit="">＋ 新建活动</button></div>';
+    h += '<table class="tbl rv"><tr><th>活动</th><th>所属商圈</th><th>所属板块</th><th>报名 / 参与 / 完成</th><th>积分值</th><th>核验方式</th><th>状态</th><th>操作</th></tr>' + db.tasks.map(function (t) {
+      return '<tr><td><b>' + esc(t.title) + '</b><br><small>' + esc(t.desc) + '</small></td><td>' + dCell(t.districts) + '</td><td>' + chip(t.section) + '<br><small>' + esc(t.form) + '</small></td><td><small>报名：' + esc(t.signup || '—') + '<br>参与：' + esc(t.join || '—') + '<br>完成：' + esc(t.finish || '—') + '</small></td><td><span class="num">' + t.points + '</span><br><small>' + esc(t.pointsText) + '</small></td><td><small>' + esc(t.verify) + '</small></td>' +
         '<td><span class="status ' + (t.active ? 'active' : 'off') + '">' + (t.active ? '开放' : '停用') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm green" data-task-edit="' + t.id + '">编辑</button><button class="btn sm ghost" data-toggle="tasks:' + t.id + '">' + (t.active ? '停用' : '开放') + '</button><button class="btn sm ghost" data-del="tasks:' + t.id + '">删除</button></div></td></tr>';
-    }).join('') + '</table>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">不选商圈 = 全域活动 · 商户端优先显示用户所在商圈的活动 · 报名不计分，完成并核验后发放</p>';
     return h;
   }
   function vRewards() {
     var db = LSL.db();
     var h = head('权益兑换', db.rewards.filter(function (r) { return r.active; }).length + ' 项上架中');
     h += '<div class="a-sub">权益列表 <button class="btn sm" data-reward-edit="">＋ 新增权益</button></div>';
-    h += '<table class="tbl rv"><tr><th>权益</th><th>分类</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
-      return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '</td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
+    h += '<table class="tbl rv"><tr><th>权益</th><th>分类</th><th>兑换条件 / 有效期</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
+      return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '</td><td><small>' + esc(r.cond || '—') + '<br>' + esc(r.valid || '—') + '</small></td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
         '<td><span class="status ' + (r.active ? 'active' : 'off') + '">' + (r.active ? '上架' : '下架') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm green" data-reward-edit="' + r.id + '">编辑</button><button class="btn sm ghost" data-toggle="rewards:' + r.id + '">' + (r.active ? '下架' : '上架') + '</button><button class="btn sm ghost" data-del="rewards:' + r.id + '">删除</button></div></td></tr>';
-    }).join('') + '</table>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">只上架能实际交付的权益，并写清库存、兑换条件和有效期</p>';
     return h;
   }
   function vOrders() {
@@ -285,88 +297,122 @@
     return h;
   }
 
-  /* ---------- 商学院 ---------- */
+  /* ---------- 商学院：报名在麓客+小程序，后台按到场名单发分 ---------- */
   function vAcademy() {
-    var ac = LSL.db().academy, h = head('商学院') + tabBar('academy', [['courses', '本月课程'], ['mentors', '导师'], ['past', '往期回顾']]);
-    if (tabs.academy === 'courses') {
-      h += '<div class="a-sub">课程 <button class="btn sm" data-course-edit="">＋ 新建课程</button></div>';
-      h += '<table class="tbl rv"><tr><th>课程</th><th>导师</th><th>时间 / 地点</th><th>报名 / 名额</th><th>签到发分</th><th>状态</th><th>操作</th></tr>' + ac.courses.slice().sort(function (a, b) { return a.start - b.start; }).map(function (c) {
-        var sg = LSL.signupsOf(c.id), ck = sg.filter(function (s) { return s.status === 'checked'; }).length;
-        return '<tr><td><b>' + esc(c.title) + '</b><br><small>' + esc(c.desc) + '</small></td><td>' + esc(mentorName(c.mentorId)) + '</td><td><small>' + fmtDate(c.start) + '<br>' + esc(c.place) + '</small></td><td class="num">' + sg.length + '<small> / ' + c.seats + '</small></td><td>+' + c.points + '<br><small>已签到 ' + ck + '</small></td>' +
-          '<td><span class="status ' + (c.active ? 'active' : 'off') + '">' + (c.active ? '开放' : '停用') + '</span></td>' +
-          '<td><div class="ops"><button class="btn sm" data-signups="' + c.id + '">报名名单</button><button class="btn sm green" data-course-edit="' + c.id + '">编辑</button><button class="btn sm ghost" data-toggle="academy.courses:' + c.id + '">' + (c.active ? '停用' : '开放') + '</button><button class="btn sm ghost" data-del="academy.courses:' + c.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">报名不计分 · 在报名名单中点「签到」即按课程分值发放商圈共生值</p>';
-    } else if (tabs.academy === 'mentors') {
-      h += '<div class="a-sub">导师 <button class="btn sm" data-mentor-edit="">＋ 新增导师</button></div>';
-      h += '<table class="tbl rv"><tr><th>照片</th><th>导师</th><th>擅长方向</th><th>介绍</th><th>操作</th></tr>' + ac.mentors.map(function (x) {
-        return '<tr><td>' + (x.photo ? '<img class="thumb" src="' + x.photo + '" data-view alt="" />' : '<small>—</small>') + '</td><td><b>' + esc(x.name) + '</b><br><small>' + esc(x.title) + '</small></td><td>' + esc(x.tags) + '</td><td><small>' + esc(x.intro) + '</small></td>' +
-          '<td><div class="ops"><button class="btn sm green" data-mentor-edit="' + x.id + '">编辑</button><button class="btn sm ghost" data-del="academy.mentors:' + x.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table>';
-    } else {
-      h += '<div class="a-sub">往期回顾 <button class="btn sm" data-past-edit="">＋ 新增回顾</button></div>';
-      h += '<table class="tbl rv"><tr><th>配图</th><th>主题</th><th>导师</th><th>日期</th><th>简介</th><th>操作</th></tr>' + ac.past.slice().sort(function (a, b) { return b.date - a.date; }).map(function (x) {
-        return '<tr><td>' + (x.image ? '<img class="thumb wide" src="' + x.image + '" data-view alt="" />' : '—') + '</td><td><b>' + esc(x.title) + '</b></td><td>' + esc(mentorName(x.mentorId)) + '</td><td><small>' + fmtDate(x.date).slice(0, 10) + '</small></td><td><small>' + esc(x.summary) + '</small></td>' +
-          '<td><div class="ops"><button class="btn sm green" data-past-edit="' + x.id + '">编辑</button><button class="btn sm ghost" data-del="academy.past:' + x.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table>';
-    }
+    var ac = LSL.db().academy, h = head('商学院', '报名在麓客+小程序');
+    h += '<div class="a-sub">报名入口</div><form id="academyForm" class="card rv">' + field('麓客+小程序链接（商户端「商学院」入口）', 'link', ac.link, 'text', 'required') +
+      '<p class="muted" style="font-size:12px;margin:-6px 0 12px">可填小程序短链（如 #小程序://麓客+/xxxx，商户端提供复制）或 URL Scheme / https 链接（商户端可直接打开）。</p><button class="btn" type="submit">保存链接</button></form>';
+    h += '<div class="a-sub">课程与到场发分 <button class="btn sm" data-course-edit="">＋ 新增课程</button></div>';
+    h += '<table class="tbl rv"><tr><th>课程</th><th>讲师</th><th>时间 / 地点</th><th>到场分值</th><th>已发分门店</th><th>操作</th></tr>' + ac.courses.slice().sort(function (a, b) { return b.start - a.start; }).map(function (c) {
+      var aw = c.awarded || [];
+      return '<tr><td><b>' + esc(c.title) + '</b><br><small>' + esc(c.desc) + '</small></td><td>' + esc(c.teacher || '—') + '</td><td><small>' + fmtDate(c.start) + '<br>' + esc(c.place) + '</small></td><td class="num">+' + c.points + '</td>' +
+        '<td>' + (aw.length ? '<small>' + aw.map(function (id) { return esc(mName(id)); }).join('、') + '</small>' : '<small>—</small>') + '</td>' +
+        '<td><div class="ops"><button class="btn sm" data-award="' + c.id + '">按名单发分</button><button class="btn sm green" data-course-edit="' + c.id + '">编辑</button><button class="btn sm ghost" data-del="academy.courses:' + c.id + '">删除</button></div></td></tr>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">课后拿到麓客+小程序的到场名单，在「按名单发分」中勾选门店，按课程分值发放商圈共生值 · 同一门店同一课程只发一次</p>';
     return h;
   }
-  function openSignups(cid) {
-    var c = LSL.db().academy.courses.filter(function (x) { return x.id === cid; })[0];
-    var list = LSL.signupsOf(cid);
-    var md = modal(c.title + ' · 报名名单', list.length ? '<table class="tbl"><tr><th>门店</th><th>报名人</th><th>报名时间</th><th>状态</th><th>操作</th></tr>' + list.map(function (s) {
-      return '<tr><td><b>' + esc(mName(s.merchantId)) + '</b></td><td>' + esc(uPhone(s.userId)) + '</td><td><small>' + fmtDate(s.createdAt) + '</small></td><td><span class="status ' + s.status + '">' + (s.status === 'checked' ? '已签到' : '已报名') + '</span></td><td>' + (s.status === 'signed' ? '<button type="button" class="btn sm" data-check="' + s.id + '">签到 +' + c.points + '</button>' : '') + '</td></tr>';
-    }).join('') + '</table>' : '<div class="empty">暂无报名</div>', null);
-    md.querySelector('.card').style.width = '700px';
-    md.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-check]'); if (!b) return;
-      var r = LSL.checkIn(b.dataset.check); if (r.ok) toast('已签到，发放 ' + r.points + ' 分');
-      md.remove(); render(); openSignups(cid);
-    });
+  function openAward(cid) {
+    var c = LSL.db().academy.courses.filter(function (x) { return x.id === cid; })[0], aw = c.awarded || [];
+    var list = LSL.db().merchants.filter(function (m) { return m.status === 'active'; });
+    modal(c.title + ' · 按到场名单发分', '<p class="muted" style="font-size:12px;margin-bottom:12px">' + fmtDate(c.start) + ' · ' + esc(c.place) + ' · 每家门店 +' + c.points + ' 商圈共生值。已发过的门店不能重复勾选。</p>' +
+      '<div class="checks col">' + list.map(function (m) {
+        var done = aw.indexOf(m.id) >= 0;
+        return '<label' + (done ? ' class="done"' : '') + '><input type="checkbox" name="mids" value="' + m.id + '"' + (done ? ' checked disabled' : '') + ' /> ' + esc(m.name) + ' <small>' + esc(dNames(m.districts)) + (done ? ' · 已发放' : '') + '</small></label>';
+      }).join('') + '</div>',
+      function (fd) {
+        var mids = fd.getAll('mids');
+        if (!mids.length) { toast('请勾选到场门店'); return false; }
+        var r = LSL.awardCourse(cid, mids);
+        toast(r.ok ? '已向 ' + r.count + ' 家门店各发放 ' + r.points + ' 分' : r.msg);
+      }, '确认发分');
   }
 
   /* ---------- 内容管理 ---------- */
   function vContent() {
     var db = LSL.db(), ct = db.content;
-    var h = head('内容管理', '商户端首页与关于我们') + tabBar('content', [['carousel', '轮播图'], ['stats', '首页统计数据'], ['panel', '商圈面板'], ['about', '关于我们']]);
+    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['carousel', '轮播图'], ['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['follow', '关注二维码'], ['about', '关于我们']]);
     if (tabs.content === 'carousel') {
       h += '<div class="a-sub">首页轮播图 <button class="btn sm" data-slide-edit="">＋ 新增轮播图</button></div>';
       h += '<table class="tbl rv"><tr><th>图片</th><th>标题</th><th>副标题</th><th>点击跳转</th><th>排序</th><th>操作</th></tr>' + ct.carousel.map(function (s, i) {
         return '<tr><td><img class="thumb wide" src="' + s.image + '" data-view alt="" /></td><td><b>' + esc(s.title) + '</b></td><td><small>' + esc(s.sub) + '</small></td><td>' + esc(LSL.LINKS[s.link] || '—') + '</td>' +
           '<td><div class="ops"><button class="btn sm ghost" data-move="content.carousel:' + s.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-move="content.carousel:' + s.id + ':1"' + (i < ct.carousel.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
           '<td><div class="ops"><button class="btn sm green" data-slide-edit="' + s.id + '">编辑</button><button class="btn sm ghost" data-del="content.carousel:' + s.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">建议尺寸 16:9（如 1600×900），上传后自动压缩</p>';
+      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">首页靠后位置展示 · 建议尺寸 16:9（如 1600×900），上传后自动压缩</p>';
     } else if (tabs.content === 'stats') {
       h += '<div class="a-sub">首页三项统计数据</div><form id="statsForm" class="card rv">';
-      h += '<table class="tbl" style="border:0"><tr><th>名称</th><th>数据来源</th><th>自动统计口径</th><th>手动数值</th><th>单位</th><th>点击跳转</th><th>当前显示</th></tr>' + ct.stats.map(function (s, i) {
-        return '<tr><td><input class="inline" style="width:110px" name="label' + i + '" value="' + esc(s.label) + '" /></td>' +
+      h += '<table class="tbl" style="border:0"><tr><th>名称</th><th>数据来源</th><th>自动统计项</th><th>手动数值</th><th>单位</th><th>统计口径（商户端显示）</th><th>点击跳转</th><th>当前显示</th></tr>' + ct.stats.map(function (s, i) {
+        return '<tr><td><input class="inline" style="width:100px" name="label' + i + '" value="' + esc(s.label) + '" /></td>' +
           '<td><select name="mode' + i + '"><option value="auto"' + (s.mode === 'auto' ? ' selected' : '') + '>系统自动统计</option><option value="manual"' + (s.mode === 'manual' ? ' selected' : '') + '>手动填写</option></select></td>' +
-          '<td><select name="metric' + i + '">' + Object.keys(LSL.STAT_METRICS).map(function (k) { return '<option value="' + k + '"' + (s.metric === k ? ' selected' : '') + '>' + LSL.STAT_METRICS[k] + '</option>'; }).join('') + '</select></td>' +
-          '<td><input class="inline" style="width:90px" name="value' + i + '" value="' + esc(s.value) + '" /></td><td><input class="inline" style="width:50px" name="unit' + i + '" value="' + esc(s.unit) + '" /></td>' +
+          '<td><select name="metric' + i + '">' + Object.keys(LSL.STAT_METRICS).map(function (k) { return '<option value="' + k + '"' + (s.metric === k ? ' selected' : '') + '>' + LSL.STAT_METRICS[k].name + '</option>'; }).join('') + '</select></td>' +
+          '<td><input class="inline" style="width:80px" name="value' + i + '" value="' + esc(s.value) + '" /></td><td><input class="inline" style="width:44px" name="unit' + i + '" value="' + esc(s.unit) + '" /></td>' +
+          '<td><input class="inline" style="width:190px" name="note' + i + '" value="' + esc(s.note || '') + '" placeholder="' + esc(LSL.statNote({ mode: s.mode, metric: s.metric })) + '" /></td>' +
           '<td><select name="link' + i + '">' + linkOpts.map(function (o) { return '<option value="' + o.v + '"' + (s.link === o.v ? ' selected' : '') + '>' + o.t + '</option>'; }).join('') + '</select></td>' +
           '<td class="num">' + esc(LSL.statValue(s)) + '<small> ' + esc(s.unit) + '</small></td></tr>';
       }).join('') + '</table><button class="btn" type="submit" style="margin-top:14px">保存统计数据</button></form>';
-      h += '<p class="mono" style="margin-top:12px;letter-spacing:.08em">「手动填写」时商户端显示手动数值；「系统自动统计」时按口径实时计算</p>';
-    } else if (tabs.content === 'panel') {
-      var p = db.panel;
-      h += '<div class="a-grid c2"><div><form id="panelForm" class="card rv">' + '<div class="row">' + field('面板名称', 'title', p.title) + field('展示月份', 'month', p.month) + '</div><div class="field"><span>三项指标（名称 / 数值 / 单位）</span></div>' +
-        p.metrics.map(function (m, k) { return '<div class="metric-edit"><input name="ml' + k + '" value="' + esc(m.label) + '" /><input name="mv' + k + '" value="' + esc(m.value) + '" /><input name="mu' + k + '" value="' + esc(m.unit) + '" /></div>'; }).join('') +
-        '<p class="mono" style="letter-spacing:.06em;margin:4px 0 16px">面板只显示月份，不写商圈名称</p><button class="btn" type="submit">保存面板</button></form>';
-      h += '<div class="a-sub">公告 <button class="btn sm" data-notice-edit="">＋ 新增公告</button></div>';
-      h += p.notices.length ? '<table class="tbl rv">' + p.notices.map(function (n, k) {
-        return '<tr><td class="mono">' + pad(k + 1) + '</td><td>' + esc(n.text) + '</td><td><div class="ops"><button class="btn sm green" data-notice-edit="' + n.id + '">编辑</button><button class="btn sm ghost" data-notice-del="' + n.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table>' : '<div class="card empty">暂无公告</div>';
-      h += '</div><div><div class="mono" style="margin-bottom:10px">PREVIEW · 商户端效果</div><div class="panel-box" style="max-width:360px"><div class="mono"><i class="live"></i>WHAT\'S NEW · ' + esc(p.month) + '</div><h3><span class="marker">' + esc(p.title) + '</span></h3>' +
-        '<div class="metrics">' + p.metrics.map(function (x) { return '<div><span class="num">' + esc(x.value) + '</span><div class="unit">' + esc(x.unit) + '</div><div class="lbl">' + esc(x.label) + '</div></div>'; }).join('') + '</div>' +
-        '<ul class="notices">' + p.notices.map(function (n, k) { return '<li><span class="n">' + pad(k + 1) + '</span><span>' + esc(n.text) + '</span></li>'; }).join('') + '</ul></div></div></div>';
+      h += '<p class="mono" style="margin-top:12px;letter-spacing:.08em">请使用真实数据：优先「系统自动统计」；手动填写时务必写清统计口径（如“截至 11 月 30 日，基金会到账口径”）。口径留空则显示默认口径。</p>';
+    } else if (tabs.content === 'rules') {
+      var R = ct.rules;
+      h += '<form id="rulesForm" class="rv"><label class="check" style="font-size:14px"><input type="checkbox" name="confirmed"' + (R.confirmed ? ' checked' : '') + ' /> 规则已最终确认（不勾选时，商户端提示「试行分值，以最终确认规则为准」）</label><div class="a-grid c3">' + LSL.SECTIONS.map(function (s) {
+        var r = R[s.key];
+        return '<div class="card">' + '<h3 style="margin-bottom:12px">' + chip(s.key) + '</h3>' + field('首页一句话', s.key + '_brief', r.brief) + area('适用范围', s.key + '_what', r.what) + area('详细规则（每行一条）', s.key + '_rules', r.rules.join('\n')) + field('上限', s.key + '_cap', r.cap) + field('核验方式', s.key + '_verify', r.verify) + '</div>';
+      }).join('') + '</div><button class="btn" type="submit" style="margin-top:14px">保存积分规则</button></form>';
+    } else if (tabs.content === 'join') {
+      var j = ct.join;
+      h += '<form id="joinForm" class="card rv" style="max-width:760px">' + field('标题', 'title', j.title) + area('会员简介（首页圆圈入口进入后显示）', 'intro', j.intro) +
+        '<div class="row">' + area('非会员（每行一条）', 'nonMember', j.nonMember.join('\n')) + area('会员 · 麓伴 / 麓荟（每行一条）', 'member', j.member.join('\n')) + '</div>' +
+        '<p class="muted" style="font-size:12px;margin:-6px 0 12px">会员与非会员的区别显示在首屏积分卡下方，以及入会页面。</p><button class="btn" type="submit">保存</button></form>';
+    } else if (tabs.content === 'friends') {
+      h += '<div class="a-sub">我的商友 · 所有商户看到的都一样 <button class="btn sm" data-friend-edit="">＋ 新增商友</button></div>';
+      h += '<table class="tbl rv"><tr><th>#</th><th>品牌</th><th>标签</th><th>排序</th><th>操作</th></tr>' + ct.friends.map(function (f, i) {
+        return '<tr><td class="mono">' + pad(i + 1) + '</td><td><b>' + esc(f.name) + '</b></td><td class="mono">' + esc(f.tag) + '</td>' +
+          '<td><div class="ops"><button class="btn sm ghost" data-move="content.friends:' + f.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-move="content.friends:' + f.id + ':1"' + (i < ct.friends.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
+          '<td><div class="ops"><button class="btn sm green" data-friend-edit="' + f.id + '">编辑</button><button class="btn sm ghost" data-del="content.friends:' + f.id + '">删除</button></div></td></tr>';
+      }).join('') + '</table>';
+    } else if (tabs.content === 'follow') {
+      var fo = ct.follow;
+      h += '<form id="followForm" class="card rv" style="max-width:900px">' + field('标题', 'title', fo.title) + '<div class="a-grid c3">' + fo.items.map(function (q, i) {
+        return '<div>' + field('名称', 'name' + i, q.name) + field('账号 / 说明', 'handle' + i, q.handle, 'text', 'placeholder="如 @麓商联"') + upload('二维码图片', 'image' + i, q.image) + '</div>';
+      }).join('') + '</div><button class="btn" type="submit">保存</button></form><p class="mono" style="margin-top:12px;letter-spacing:.06em">显示在商户端首页最后「期待你的加入」</p>';
     } else {
       h += '<div class="a-grid c2"><form id="aboutForm" class="card rv">' + area('麓商联介绍', 'intro', ct.about.intro) + area('一句话使命', 'mission', ct.about.mission) + '<button class="btn" type="submit">保存</button></form><div>';
       h += '<div class="a-sub" style="margin-top:0">遇到问题找谁 <button class="btn sm" data-topic-edit="">＋ 新增事项</button></div>';
       h += '<table class="tbl rv"><tr><th>事项</th><th>对接人</th><th>操作</th></tr>' + ct.topics.map(function (t) {
         var s = LSL.find('staff', t.staffId);
         return '<tr><td><b>' + esc(t.name) + '</b></td><td>' + (s ? esc(s.name) + ' <small>' + esc(s.title) + '</small>' : '<small>未设置</small>') + '</td><td><div class="ops"><button class="btn sm green" data-topic-edit="' + t.id + '">编辑</button><button class="btn sm ghost" data-del="content.topics:' + t.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户端「关于我们」选择事项后显示对应工作人员和联系方式</p></div></div>';
+      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户端「关于我们」最上方：选择事项后显示对应工作人员和联系方式</p></div></div>';
     }
+    return h;
+  }
+
+  /* ---------- 商圈管理 ---------- */
+  function vDistricts() {
+    var db = LSL.db(), list = db.districts.slice().sort(function (a, b) { return a.order - b.order; });
+    var h = head('商圈管理', list.filter(function (d) { return d.active; }).length + ' 个启用中');
+    h += '<div class="a-sub">商圈 <button class="btn sm" data-district-edit="">＋ 新增商圈</button></div>';
+    h += '<table class="tbl rv"><tr><th>商圈</th><th>说明</th><th>门店数</th><th>本商圈活动</th><th>排序</th><th>状态</th><th>操作</th></tr>' + list.map(function (d, i) {
+      var mc = db.merchants.filter(function (m) { return (m.districts || []).indexOf(d.id) >= 0; }).length;
+      var tc = db.tasks.filter(function (t) { return (t.districts || []).indexOf(d.id) >= 0; }).length;
+      return '<tr><td><b>' + esc(d.name) + '</b></td><td><small>' + esc(d.desc || '—') + '</small></td><td class="num">' + mc + '</td><td class="num">' + tc + '</td>' +
+        '<td><div class="ops"><button class="btn sm ghost" data-dmove="' + d.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-dmove="' + d.id + ':1"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
+        '<td><span class="status ' + (d.active ? 'active' : 'off') + '">' + (d.active ? '启用' : '停用') + '</span></td>' +
+        '<td><div class="ops"><button class="btn sm green" data-district-edit="' + d.id + '">编辑</button><button class="btn sm ghost" data-toggle="districts:' + d.id + '">' + (d.active ? '停用' : '启用') + '</button>' + (mc || tc ? '' : '<button class="btn sm ghost" data-del="districts:' + d.id + '">删除</button>') + '</div></td></tr>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商家注册（申请入驻）时选择所属商圈，可多选；多个商圈的门店可在商户端切换 · 已有门店或活动的商圈只能停用，不能删除</p>';
+    return h;
+  }
+
+  /* ---------- 公益项目 ---------- */
+  function vCharity() {
+    var db = LSL.db(), list = db.charity.slice().sort(function (a, b) { return a.order - b.order; });
+    var h = head('公益项目', list.filter(function (p) { return p.active; }).length + ' 个上线中');
+    h += '<div class="a-sub">商户端「公益参与」 <button class="btn sm" data-charity-edit="">＋ 新增项目</button></div>';
+    h += '<table class="tbl rv"><tr><th>配图</th><th>项目</th><th>已筹 / 目标</th><th>参与门店</th><th>待审核申报</th><th>排序</th><th>状态</th><th>操作</th></tr>' + list.map(function (p, i) {
+      var pend = db.claims.filter(function (c) { return c.projectId === p.id && c.status === 'pending'; }).length;
+      return '<tr><td>' + (p.image ? '<img class="thumb wide" src="' + p.image + '" data-view alt="" />' : '—') + '</td><td><b>' + esc(p.title) + '</b><br><small>' + esc(p.org) + ' · ' + esc(p.summary) + '</small></td>' +
+        '<td class="num">' + fmtNum(p.raised) + '<small> / ' + fmtNum(p.target) + ' 元</small></td><td class="num">' + (p.donors || 0) + '</td><td>' + (pend ? '<span class="status pending">' + pend + ' 条</span>' : '<small>—</small>') + '</td>' +
+        '<td><div class="ops"><button class="btn sm ghost" data-cmove="' + p.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-cmove="' + p.id + ':1"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
+        '<td><span class="status ' + (p.active ? 'active' : 'off') + '">' + (p.active ? '上线' : '下线') + '</span></td>' +
+        '<td><div class="ops"><button class="btn sm green" data-charity-edit="' + p.id + '">编辑</button><button class="btn sm ghost" data-toggle="charity:' + p.id + '">' + (p.active ? '下线' : '上线') + '</button><button class="btn sm ghost" data-del="charity:' + p.id + '">删除</button></div></td></tr>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户选择项目 → 按指引捐赠 → 上传凭证申报 → 「审核中心」通过后发放公益捐赠值，并自动计入项目已筹金额</p>';
     return h;
   }
 
@@ -385,31 +431,34 @@
     return h;
   }
 
-  /* ---------- 合作留资 ---------- */
+  /* ---------- 入会申请（麓伴 / 麓荟） ---------- */
   function vLeads() {
     var all = LSL.db().leads, f = tabs.leads;
     var list = all.filter(function (l) { return f === 'all' || l.status === f; });
-    var h = head('合作留资', all.filter(function (l) { return l.status === 'new'; }).length + ' 条未联系');
+    var h = head('入会申请', all.filter(function (l) { return l.status === 'new'; }).length + ' 条待审核');
     h += tabBar('leads', [['all', '全部 ' + all.length]].concat(Object.keys(LSL.LEAD_STATUS).map(function (k) { return [k, LSL.LEAD_STATUS[k] + ' ' + all.filter(function (l) { return l.status === k; }).length]; })));
-    h += '<div class="a-sub">留资列表 <button class="btn sm green" data-export>导出 Excel（CSV）</button></div>';
-    h += list.length ? '<table class="tbl rv"><tr><th>提交时间</th><th>联系人</th><th>公司 / 品牌</th><th>合作类型</th><th>想聊什么</th><th>跟进状态</th><th>备注</th></tr>' + list.map(function (l) {
-      return '<tr><td><small>' + fmtDate(l.createdAt) + '</small></td><td><b>' + esc(l.name) + '</b><br><small>' + esc(l.phone) + '</small></td><td>' + esc(l.company || '—') + '</td><td>' + esc(l.type) + '</td><td><small>' + esc(l.message || '—') + '</small></td>' +
+    h += '<div class="a-sub">申请列表 <button class="btn sm green" data-export>导出 Excel（CSV）</button></div>';
+    h += list.length ? '<table class="tbl rv"><tr><th>提交时间</th><th>姓名 / 手机号</th><th>公司 & 品牌</th><th>类型</th><th>已绑定门店</th><th>审核状态</th><th>备注</th></tr>' + list.map(function (l) {
+      var ms = LSL.merchantsOfPhone(l.phone);
+      return '<tr><td><small>' + fmtDate(l.createdAt) + '</small></td><td><b>' + esc(l.name) + '</b><br><small>' + esc(l.phone) + '</small></td><td>' + esc(l.company || '—') + '</td><td><span class="chip synergy">' + esc(l.type) + '</span></td>' +
+        '<td><small>' + (ms.length ? ms.map(function (m) { return esc(m.name) + (m.memberType ? '（' + esc(m.memberType) + '）' : ''); }).join('<br>') : '未注册 / 未绑店') + '</small></td>' +
         '<td><select data-lead-status="' + l.id + '">' + Object.keys(LSL.LEAD_STATUS).map(function (k) { return '<option value="' + k + '"' + (l.status === k ? ' selected' : '') + '>' + LSL.LEAD_STATUS[k] + '</option>'; }).join('') + '</select></td>' +
         '<td><small>' + esc(l.note || '—') + '</small><br><button class="btn sm ghost" data-lead-note="' + l.id + '">写备注</button></td></tr>';
-    }).join('') + '</table>' : '<div class="card empty rv">暂无留资</div>';
+    }).join('') + '</table>' : '<div class="card empty rv">暂无申请</div>';
+    h += '<p class="mono" style="margin-top:12px;letter-spacing:.06em">设为「已通过」后，该手机号已绑定的门店自动标记为对应会员；未绑店的，可在「商户管理 → 编辑」中手动设置</p>';
     return h;
   }
   function exportLeads() {
-    var rows = [['提交时间', '姓名', '手机号', '公司/品牌', '合作类型', '想聊什么', '跟进状态', '备注']].concat(LSL.db().leads.map(function (l) {
-      return [fmtDate(l.createdAt), l.name, l.phone, l.company, l.type, l.message, LSL.LEAD_STATUS[l.status], l.note];
+    var rows = [['提交时间', '姓名', '手机号', '公司&品牌', '类型', '审核状态', '备注']].concat(LSL.db().leads.map(function (l) {
+      return [fmtDate(l.createdAt), l.name, l.phone, l.company, l.type, LSL.LEAD_STATUS[l.status], l.note];
     }));
     var csv = '﻿' + rows.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'lsl-leads-' + fmtDate(Date.now()).slice(0, 10) + '.csv';
+    a.download = 'lsl-join-' + fmtDate(Date.now()).slice(0, 10) + '.csv';
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-    LSL.log('导出合作留资');
+    LSL.log('导出入会申请');
   }
 
   /* ---------- 数据统计 ---------- */
@@ -423,7 +472,7 @@
     var total = LSL.SECTIONS.reduce(function (t, s) { return t + bySec[s.key]; }, 0) || 1;
     var h = head('数据统计', '截至 ' + fmtDate(Date.now()));
     h += '<div class="a-grid c4 tilt">' + kpi('累计发放', fmtNum(issued), '+', 'POINTS ISSUED') + kpi('累计消耗', fmtNum(spent), '-', 'POINTS SPENT') + kpi('申报通过率', rate, '%', 'APPROVAL RATE') + kpi('入驻商户', db.merchants.length, '家', 'MERCHANTS') + '</div>';
-    h += '<div class="a-grid c4 tilt" style="margin-top:20px">' + kpi('注册用户', db.users.length, '人', 'USERS') + kpi('课程报名', db.signups.filter(function (s) { return s.status !== 'cancelled'; }).length, '次', 'SIGNUPS') + kpi('合作留资', db.leads.length, '条', 'LEADS') + kpi('兑换订单', db.orders.length, '单', 'ORDERS') + '</div>';
+    h += '<div class="a-grid c4 tilt" style="margin-top:20px">' + kpi('注册用户', db.users.length, '人', 'USERS') + kpi('联合会会员', db.merchants.filter(function (m) { return m.memberType; }).length, '家', 'MEMBERS') + kpi('公益已筹', fmtNum(LSL.statValue({ mode: 'auto', metric: 'donation' })), '元', 'GIVING') + kpi('兑换订单', db.orders.length, '单', 'ORDERS') + '</div>';
     h += '<div class="a-sub">三大板块贡献分布</div><div class="card dist rv">' + LSL.SECTIONS.map(function (s) {
       return '<div class="dist-row"><b>' + s.name + '</b><div class="bar rv"><i class="' + s.key + '" style="--w:' + (bySec[s.key] / total * 100) + '%"></i></div><span>' + fxNum('num', bySec[s.key], 'dist-' + s.key + '-' + bySec[s.key], FX_SEC[s.key]) + '</span></div>';
     }).join('') + '</div>';
@@ -473,54 +522,82 @@
       });
   }
 
-  var VIEWS = { review: vReview, merchants: vMerchants, tasks: vTasks, rewards: vRewards, orders: vOrders, academy: vAcademy, content: vContent, staff: vStaff, leads: vLeads, stats: vStats, users: vUsers };
+  var VIEWS = { review: vReview, merchants: vMerchants, districts: vDistricts, tasks: vTasks, charity: vCharity, rewards: vRewards, orders: vOrders, academy: vAcademy, content: vContent, staff: vStaff, leads: vLeads, stats: vStats, users: vUsers };
 
   /* ---------- 编辑弹窗 ---------- */
   function editTask(id) {
-    var t = id ? LSL.find('tasks', id) : { section: 'synergy', form: '线上参与', points: 20, pointsText: '', verify: '', desc: '', title: '', active: true };
-    modal(id ? '编辑任务' : '新建任务',
-      field('标题', 'title', t.title, 'text', 'required') + '<div class="row">' + select('所属板块', 'section', secOpts, t.section) + select('参与形式', 'form', LSL.FORMS, t.form) + '</div>' +
+    var t = id ? LSL.find('tasks', id) : { section: 'synergy', form: '线上参与', districts: [], points: 20, pointsText: '', verify: '', desc: '', title: '', signup: '', join: '', finish: '', active: true };
+    modal(id ? '编辑活动' : '新建活动',
+      field('标题', 'title', t.title, 'text', 'required') + checks('所属商圈（不选 = 全域活动）', 'districts', distOpts(), t.districts) +
+      '<div class="row">' + select('所属板块', 'section', secOpts, t.section) + select('参与形式', 'form', LSL.FORMS, t.form) + '</div>' +
+      field('报名要求', 'signup', t.signup, 'text', 'placeholder="如：联系活动运营报名 / 无需报名"') + field('参与要求', 'join', t.join, 'text', 'placeholder="时间、地点、要做什么"') + field('完成要求（计分条件）', 'finish', t.finish, 'text', 'placeholder="如：完成整场并签到后计分"') +
       '<div class="row">' + field('积分值（审核默认发放）', 'points', t.points, 'number', 'min="0" required') + field('积分说明（展示）', 'pointsText', t.pointsText, 'text', 'placeholder="如 20 分 / 份"') + '</div>' +
-      field('核验方式', 'verify', t.verify) + area('说明', 'desc', t.desc) + select('状态', 'active', [{ v: '1', t: '开放' }, { v: '0', t: '停用' }], t.active ? '1' : '0') +
-      '<label class="check"><input type="checkbox" name="needAmount" ' + (t.needAmount ? 'checked' : '') + ' /> 按捐赠金额计分（每 100 元 10 分）</label>',
+      field('核验方式', 'verify', t.verify) + area('说明', 'desc', t.desc) + select('状态', 'active', [{ v: '1', t: '开放' }, { v: '0', t: '停用' }], t.active ? '1' : '0'),
       function (fd) {
         var pts = Number(fd.get('points')) || 0;
-        LSL.upsert('tasks', { id: id || undefined, title: fd.get('title'), section: fd.get('section'), form: fd.get('form'), points: pts, pointsText: fd.get('pointsText') || pts + ' 分', verify: fd.get('verify'), desc: fd.get('desc'), active: fd.get('active') === '1', needAmount: !!fd.get('needAmount') });
-        LSL.log((id ? '编辑' : '新建') + '积分任务：' + fd.get('title')); toast('已保存');
+        LSL.upsert('tasks', { id: id || undefined, title: fd.get('title'), districts: fd.getAll('districts'), section: fd.get('section'), form: fd.get('form'), signup: fd.get('signup'), join: fd.get('join'), finish: fd.get('finish'), points: pts, pointsText: fd.get('pointsText') || pts + ' 分', verify: fd.get('verify'), desc: fd.get('desc'), active: fd.get('active') === '1' });
+        LSL.log((id ? '编辑' : '新建') + '活动：' + fd.get('title')); toast('已保存');
       });
   }
   function editReward(id) {
-    var r = id ? LSL.find('rewards', id) : { name: '', desc: '', cost: 100, stock: 5, category: LSL.REWARD_CATS[0], active: true };
+    var r = id ? LSL.find('rewards', id) : { name: '', desc: '', cost: 100, stock: 5, category: LSL.REWARD_CATS[0], cond: '', valid: '', active: true };
     modal(id ? '编辑权益' : '新增权益', field('名称', 'name', r.name, 'text', 'required') + field('说明', 'desc', r.desc) +
       '<div class="row">' + field('所需积分', 'cost', r.cost, 'number', 'min="1" required') + field('库存', 'stock', r.stock, 'number', 'min="0" required') + '</div>' +
+      '<div class="row">' + field('兑换条件', 'cond', r.cond, 'text', 'placeholder="如：每店每季度限兑 2 次"') + field('有效期', 'valid', r.valid, 'text', 'placeholder="如：兑换后 60 天内使用"') + '</div>' +
       '<div class="row">' + select('分类', 'category', LSL.REWARD_CATS, r.category) + select('状态', 'active', [{ v: '1', t: '上架' }, { v: '0', t: '下架' }], r.active ? '1' : '0') + '</div>',
       function (fd) {
-        LSL.upsert('rewards', { id: id || undefined, name: fd.get('name'), desc: fd.get('desc'), cost: Number(fd.get('cost')), stock: Number(fd.get('stock')), category: fd.get('category'), active: fd.get('active') === '1' });
+        LSL.upsert('rewards', { id: id || undefined, name: fd.get('name'), desc: fd.get('desc'), cost: Number(fd.get('cost')), stock: Number(fd.get('stock')), cond: fd.get('cond'), valid: fd.get('valid'), category: fd.get('category'), active: fd.get('active') === '1' });
         LSL.log((id ? '编辑' : '新增') + '权益：' + fd.get('name')); toast('已保存');
       });
   }
   function toLocalInput(ts) { var d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function editCourse(id) {
     var ac = LSL.db().academy;
-    var c = id ? ac.courses.filter(function (x) { return x.id === id; })[0] : { title: '', mentorId: (ac.mentors[0] || {}).id, start: Date.now() + 7 * 86400000, place: '', seats: 30, points: 30, desc: '', active: true };
-    modal(id ? '编辑课程' : '新建课程', field('课程名称', 'title', c.title, 'text', 'required') + select('导师', 'mentorId', ac.mentors.map(function (m) { return { v: m.id, t: m.name + ' · ' + m.title }; }), c.mentorId) +
-      '<div class="row">' + field('上课时间', 'start', toLocalInput(c.start), 'datetime-local', 'required') + field('地点', 'place', c.place) + '</div>' +
-      '<div class="row">' + field('名额', 'seats', c.seats, 'number', 'min="1"') + field('签到发分', 'points', c.points, 'number', 'min="0"') + '</div>' + area('课程介绍', 'desc', c.desc),
+    var c = id ? ac.courses.filter(function (x) { return x.id === id; })[0] : { title: '', teacher: '', start: Date.now() + 7 * 86400000, place: '', points: 30, desc: '', active: true, awarded: [] };
+    modal(id ? '编辑课程' : '新增课程', field('课程名称', 'title', c.title, 'text', 'required') + '<div class="row">' + field('讲师', 'teacher', c.teacher) + field('到场发分', 'points', c.points, 'number', 'min="0"') + '</div>' +
+      '<div class="row">' + field('上课时间', 'start', toLocalInput(c.start), 'datetime-local', 'required') + field('地点', 'place', c.place) + '</div>' + area('课程简介', 'desc', c.desc),
       function (fd) {
-        LSL.upsert('academy.courses', { id: id || undefined, title: fd.get('title'), mentorId: fd.get('mentorId'), start: new Date(fd.get('start')).getTime(), place: fd.get('place'), seats: Number(fd.get('seats')) || 30, points: Number(fd.get('points')) || 0, desc: fd.get('desc'), active: id ? c.active : true });
-        LSL.log((id ? '编辑' : '新建') + '课程：' + fd.get('title')); toast('已保存');
+        LSL.upsert('academy.courses', { id: id || undefined, title: fd.get('title'), teacher: fd.get('teacher'), start: new Date(fd.get('start')).getTime(), place: fd.get('place'), points: Number(fd.get('points')) || 0, desc: fd.get('desc'), active: true, awarded: c.awarded || [] });
+        LSL.log((id ? '编辑' : '新增') + '课程：' + fd.get('title')); toast('已保存');
       });
   }
-  function editMentor(id) {
-    var x = id ? LSL.db().academy.mentors.filter(function (m) { return m.id === id; })[0] : { name: '', title: '', tags: '', intro: '', photo: '' };
-    modal(id ? '编辑导师' : '新增导师', '<div class="row">' + field('姓名', 'name', x.name, 'text', 'required') + field('头衔', 'title', x.title) + '</div>' + field('擅长方向', 'tags', x.tags) + area('一句话介绍', 'intro', x.intro) + upload('照片', 'photo', x.photo),
-      function (fd) { LSL.upsert('academy.mentors', { id: id || undefined, name: fd.get('name'), title: fd.get('title'), tags: fd.get('tags'), intro: fd.get('intro'), photo: fd.get('photo') }); toast('已保存'); });
+  function editMerchant(id) {
+    var m = id ? LSL.find('merchants', id) : { name: '', category: '', unit: '', contact: '', districts: [], memberType: '' };
+    modal(id ? '编辑商户 · ' + m.name : '新增商户', field('门店名称', 'name', m.name, 'text', 'required') + '<div class="row">' + field('业态', 'category', m.category) + field('铺位号', 'unit', m.unit) + '</div>' + field('联系人', 'contact', m.contact) +
+      checks('所属商圈（可多选）', 'districts', distOpts(), m.districts) +
+      select('联合会会员', 'memberType', [{ v: '', t: '非会员' }].concat(LSL.MEMBER_TYPES.map(function (t) { return { v: t, t: t }; })), m.memberType),
+      function (fd) {
+        var d = { name: fd.get('name'), category: fd.get('category'), unit: fd.get('unit'), contact: fd.get('contact'), districts: fd.getAll('districts'), memberType: fd.get('memberType') };
+        if (!d.districts.length) { toast('请至少选择一个商圈'); return false; }
+        if (id) { d.id = id; LSL.upsert('merchants', d); LSL.log('编辑商户：' + d.name); toast('已保存'); }
+        else { var nm = LSL.addMerchant(d); toast('已新增，绑定码 ' + nm.bindCode); }
+      });
   }
-  function editPast(id) {
-    var ac = LSL.db().academy;
-    var x = id ? ac.past.filter(function (m) { return m.id === id; })[0] : { title: '', mentorId: (ac.mentors[0] || {}).id, date: Date.now(), summary: '', image: '' };
-    modal(id ? '编辑往期回顾' : '新增往期回顾', field('主题', 'title', x.title, 'text', 'required') + '<div class="row">' + select('导师', 'mentorId', ac.mentors.map(function (m) { return { v: m.id, t: m.name }; }), x.mentorId) + field('日期', 'date', toLocalInput(x.date).slice(0, 10), 'date') + '</div>' + area('简介', 'summary', x.summary) + upload('现场照片', 'image', x.image, true),
-      function (fd) { LSL.upsert('academy.past', { id: id || undefined, title: fd.get('title'), mentorId: fd.get('mentorId'), date: new Date(fd.get('date')).getTime(), summary: fd.get('summary'), image: fd.get('image') }); toast('已保存'); });
+  function editDistrict(id) {
+    var list = LSL.db().districts, d = id ? LSL.find('districts', id) : { name: '', desc: '', active: true };
+    modal(id ? '编辑商圈' : '新增商圈', field('商圈名称', 'name', d.name, 'text', 'required placeholder="如 CPI、麓坊中心"') + field('说明（选填）', 'desc', d.desc),
+      function (fd) {
+        var maxOrder = list.reduce(function (m, x) { return Math.max(m, x.order || 0); }, 0);
+        LSL.upsert('districts', { id: id || undefined, name: String(fd.get('name')).trim(), desc: fd.get('desc'), active: id ? d.active : true, order: id ? d.order : maxOrder + 1 });
+        LSL.log((id ? '编辑' : '新增') + '商圈：' + fd.get('name')); toast('已保存');
+      });
+  }
+  function editCharity(id) {
+    var list = LSL.db().charity, p = id ? LSL.find('charity', id) : { title: '', org: '麓湖社区发展基金会', summary: '', desc: '', guide: '', target: 10000, raised: 0, donors: 0, image: '', active: true };
+    modal(id ? '编辑公益项目' : '新增公益项目', upload('项目配图（16:9）', 'image', p.image, true) + '<div class="row">' + field('项目名称', 'title', p.title, 'text', 'required') + field('发起机构', 'org', p.org) + '</div>' +
+      field('一句话简介', 'summary', p.summary) + area('项目介绍', 'desc', p.desc) + area('参与指引（如何捐赠、如何申报）', 'guide', p.guide) +
+      '<div class="row">' + field('目标金额（元）', 'target', p.target, 'number', 'min="0"') + field('已筹金额（元）', 'raised', p.raised, 'number', 'min="0"') + field('参与门店数', 'donors', p.donors, 'number', 'min="0"') + '</div>' +
+      '<p class="muted" style="font-size:12px;margin:-6px 0 12px">申报审核通过后，已筹金额和参与门店数会自动累加；线下到账的可在这里手动校正。</p>',
+      function (fd) {
+        var maxOrder = list.reduce(function (m, x) { return Math.max(m, x.order || 0); }, 0);
+        LSL.upsert('charity', { id: id || undefined, image: fd.get('image'), title: fd.get('title'), org: fd.get('org'), summary: fd.get('summary'), desc: fd.get('desc'), guide: fd.get('guide'), target: Number(fd.get('target')) || 0, raised: Number(fd.get('raised')) || 0, donors: Number(fd.get('donors')) || 0, active: id ? p.active : true, order: id ? p.order : maxOrder + 1 });
+        LSL.log((id ? '编辑' : '新增') + '公益项目：' + fd.get('title')); toast('已保存');
+      });
+  }
+  function editFriend(id) {
+    var f = id ? LSL.db().content.friends.filter(function (x) { return x.id === id; })[0] : { name: '', tag: 'PARTNER' };
+    modal(id ? '编辑商友' : '新增商友', field('品牌名称', 'name', f.name, 'text', 'required') + field('英文标签', 'tag', f.tag, 'text', 'placeholder="如 SPONSOR / PARTNER / VENUE"'),
+      function (fd) { LSL.upsert('content.friends', { id: id || undefined, name: fd.get('name'), tag: String(fd.get('tag') || '').toUpperCase() }); LSL.log((id ? '编辑' : '新增') + '商友：' + fd.get('name')); toast('已保存'); });
   }
   function editSlide(id) {
     var s = id ? LSL.db().content.carousel.filter(function (x) { return x.id === id; })[0] : { image: '', title: '', sub: '', link: 'tasks' };
@@ -547,13 +624,6 @@
     modal(id ? '编辑事项' : '新增事项', field('事项名称', 'name', t.name, 'text', 'required') + select('对接工作人员', 'staffId', LSL.db().staff.map(function (s) { return { v: s.id, t: s.name + ' · ' + s.title }; }), t.staffId),
       function (fd) { LSL.upsert('content.topics', { id: id || undefined, name: fd.get('name'), staffId: fd.get('staffId') }); toast('已保存'); });
   }
-  function editNotice(id) {
-    var p = LSL.db().panel, n = id ? p.notices.filter(function (x) { return x.id === id; })[0] : { text: '' };
-    modal(id ? '编辑公告' : '新增公告', area('公告内容', 'text', n.text), function (fd) {
-      if (id) n.text = fd.get('text'); else p.notices.unshift({ id: 'n' + Date.now(), text: fd.get('text'), date: Date.now() });
-      LSL.save(); toast('已保存');
-    });
-  }
   function move(listPath, id, dir) {
     var db = LSL.db(), arr = listPath.split('.').reduce(function (o, k) { return o[k]; }, db);
     var i = arr.findIndex(function (x) { return x.id === id; }), j = i + dir;
@@ -574,23 +644,20 @@
     else if (d.pass) { r = LSL.approveClaim(d.pass, document.getElementById('pts_' + d.pass).value); toast(r.ok ? '已发放 ' + r.points + ' 分' : r.msg); }
     else if (d.reject) { var why = prompt('退回原因（商户可见）', '材料不完整，请补充凭证'); if (why === null) return; LSL.rejectClaim(d.reject, why); toast('已退回'); }
     else if (d.revoke) { if (!confirm('确认撤回该笔积分？（如捐赠退款）')) return; LSL.revokeClaim(d.revoke); toast('已撤回'); }
-    else if (d.addMerchant !== undefined) {
-      return modal('新增商户', field('门店名称', 'name', '', 'text', 'required') + '<div class="row">' + field('业态', 'category', '') + field('铺位号', 'unit', '') + '</div>' + field('联系人', 'contact', ''), function (fd) {
-        var m = LSL.addMerchant({ name: fd.get('name'), category: fd.get('category'), unit: fd.get('unit'), contact: fd.get('contact') }); toast('已新增，绑定码 ' + m.bindCode);
-      });
-    }
+    else if (d.addMerchant !== undefined) return editMerchant('');
+    else if (d.merchantEdit) return editMerchant(d.merchantEdit);
+    else if (d.districtEdit !== undefined) return editDistrict(d.districtEdit);
+    else if (d.charityEdit !== undefined) return editCharity(d.charityEdit);
+    else if (d.friendEdit !== undefined) return editFriend(d.friendEdit);
+    else if (d.award) return openAward(d.award);
     else if (d.members) return openMembers(d.members);
     else if (d.rebind) { if (!confirm('重置后旧绑定码失效，已绑定的成员不受影响。继续？')) return; toast('新绑定码：' + LSL.resetBindCode(d.rebind)); }
     else if (d.taskEdit !== undefined) return editTask(d.taskEdit);
     else if (d.rewardEdit !== undefined) return editReward(d.rewardEdit);
     else if (d.courseEdit !== undefined) return editCourse(d.courseEdit);
-    else if (d.mentorEdit !== undefined) return editMentor(d.mentorEdit);
-    else if (d.pastEdit !== undefined) return editPast(d.pastEdit);
     else if (d.slideEdit !== undefined) return editSlide(d.slideEdit);
     else if (d.staffEdit !== undefined) return editStaff(d.staffEdit);
     else if (d.topicEdit !== undefined) return editTopic(d.topicEdit);
-    else if (d.noticeEdit !== undefined) return editNotice(d.noticeEdit);
-    else if (d.signups) return openSignups(d.signups);
     else if (d.toggle) { p = d.toggle.split(':'); var arr = p[0].split('.').reduce(function (o, k) { return o[k]; }, LSL.db()); var it = arr.filter(function (x) { return x.id === p[1]; })[0]; LSL.upsert(p[0], { id: it.id, active: !it.active }); }
     else if (d.del) { if (!confirm('确认删除？')) return; p = d.del.split(':'); LSL.remove(p[0], p[1]); LSL.log('删除 ' + p[0]); toast('已删除'); }
     else if (d.move) { p = d.move.split(':'); move(p[0], p[1], Number(p[2])); }
@@ -599,9 +666,13 @@
       var i = list.findIndex(function (x) { return x.id === p[0]; }), j = i + Number(p[1]);
       if (list[j]) { var o = list[i].order; list[i].order = list[j].order; list[j].order = o; LSL.save(); }
     }
+    else if (d.dmove || d.cmove) {
+      p = (d.dmove || d.cmove).split(':'); var olist = LSL.db()[d.dmove ? 'districts' : 'charity'].slice().sort(function (a, b) { return a.order - b.order; });
+      var oi = olist.findIndex(function (x) { return x.id === p[0]; }), oj = oi + Number(p[1]);
+      if (olist[oj]) { var oo = olist[oi].order; olist[oi].order = olist[oj].order; olist[oj].order = oo; LSL.save(); }
+    }
     else if (d.svis) { var s = LSL.find('staff', d.svis); LSL.upsert('staff', { id: s.id, visible: !s.visible }); }
     else if (d.order) { p = d.order.split(':'); LSL.setOrderStatus(p[0], p[1]); toast('已更新为' + p[1]); }
-    else if (d.noticeDel) { var pn = LSL.db().panel; pn.notices = pn.notices.filter(function (n) { return n.id !== d.noticeDel; }); LSL.save(); toast('已删除'); }
     else if (d.export !== undefined) return exportLeads();
     else if (d.leadNote) { var ld = LSL.find('leads', d.leadNote); var note = prompt('跟进备注', ld.note || ''); if (note === null) return; ld.note = note; LSL.save(); }
     else if (d.adminAdd !== undefined) return editAdmin('');
@@ -615,22 +686,32 @@
   function onSubmit(e) {
     var f = e.target, fd = new FormData(f);
     e.preventDefault();
-    if (f.id === 'panelForm') {
-      var p = LSL.db().panel; p.title = fd.get('title'); p.month = fd.get('month');
-      p.metrics = [0, 1, 2].map(function (k) { return { label: fd.get('ml' + k), value: fd.get('mv' + k), unit: fd.get('mu' + k) }; });
-      LSL.save(); LSL.log('更新商圈面板'); toast('面板已更新');
-    } else if (f.id === 'statsForm') {
-      var ct = LSL.db().content;
-      ct.stats.forEach(function (s, i) { s.label = fd.get('label' + i); s.mode = fd.get('mode' + i); s.metric = fd.get('metric' + i); s.value = fd.get('value' + i); s.unit = fd.get('unit' + i); s.link = fd.get('link' + i); });
+    var ct = LSL.db().content;
+    var lines = function (k) { return String(fd.get(k) || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); };
+    if (f.id === 'statsForm') {
+      ct.stats.forEach(function (s, i) { s.label = fd.get('label' + i); s.mode = fd.get('mode' + i); s.metric = fd.get('metric' + i); s.value = fd.get('value' + i); s.unit = fd.get('unit' + i); s.note = String(fd.get('note' + i) || '').trim(); s.link = fd.get('link' + i); });
       LSL.save(); LSL.log('更新首页统计数据'); toast('统计数据已保存，商户端实时更新');
+    } else if (f.id === 'rulesForm') {
+      ct.rules.confirmed = !!fd.get('confirmed');
+      LSL.SECTIONS.forEach(function (s) { var r = ct.rules[s.key]; r.brief = fd.get(s.key + '_brief'); r.what = fd.get(s.key + '_what'); r.rules = lines(s.key + '_rules'); r.cap = fd.get(s.key + '_cap'); r.verify = fd.get(s.key + '_verify'); });
+      LSL.save(); LSL.log('更新积分规则'); toast('积分规则已保存');
+    } else if (f.id === 'joinForm') {
+      var j = ct.join; j.title = fd.get('title'); j.intro = fd.get('intro'); j.nonMember = lines('nonMember'); j.member = lines('member');
+      LSL.save(); LSL.log('更新入会介绍'); toast('已保存');
+    } else if (f.id === 'followForm') {
+      var fo = ct.follow; fo.title = fd.get('title');
+      fo.items.forEach(function (q, i) { q.name = fd.get('name' + i); q.handle = fd.get('handle' + i); q.image = fd.get('image' + i); });
+      LSL.save(); LSL.log('更新关注二维码'); toast('已保存');
+    } else if (f.id === 'academyForm') {
+      LSL.db().academy.link = String(fd.get('link')).trim(); LSL.save(); LSL.log('更新商学院报名链接'); toast('已保存');
     } else if (f.id === 'aboutForm') {
-      var ab = LSL.db().content.about; ab.intro = fd.get('intro'); ab.mission = fd.get('mission'); LSL.save(); LSL.log('更新关于我们'); toast('已保存');
+      var ab = ct.about; ab.intro = fd.get('intro'); ab.mission = fd.get('mission'); LSL.save(); LSL.log('更新关于我们'); toast('已保存');
     } else return;
     render({ quiet: true });
   }
   function onChange(e) {
     var s = e.target;
-    if (s.dataset && s.dataset.leadStatus) { var ld = LSL.find('leads', s.dataset.leadStatus); ld.status = s.value; LSL.save(); LSL.log('留资跟进：' + ld.name + ' → ' + LSL.LEAD_STATUS[s.value]); toast('已更新'); render({ quiet: true }); }
+    if (s.dataset && s.dataset.leadStatus) { var r = LSL.setLeadStatus(s.dataset.leadStatus, s.value); toast(r.marked && r.marked.length ? '已通过，已标记会员门店：' + r.marked.join('、') : '已更新为' + LSL.LEAD_STATUS[s.value]); render({ quiet: true }); }
   }
 
   LSL.onChange(function (src) { if (src === 'remote' && $main && !document.querySelector('.a-modal') && LSL.admin()) render({ quiet: true }); });
