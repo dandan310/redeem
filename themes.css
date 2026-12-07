@@ -142,6 +142,7 @@
 .store-line .name .chip { font-size: 10px; }
 .scope-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; margin: -6px 0 14px; }
 .scope-line .muted { font-size: 11px; }
+.scope-line .glob-more { margin-left: auto; font-size: 11.5px; color: var(--ink, #1b1c19); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .me-district { display: flex; align-items: center; gap: 10px; font-size: 13px; margin: -4px 0 18px; padding: 10px 0; border-bottom: 1px dashed #c8c9c4; }
 .me-district .list { flex: 1; font-weight: 500; }
 .me-head b .chip { font-size: 10px; margin-left: 4px; }

@@ -15,7 +15,7 @@
     fxSec: { donation: '#d1499b,#c2417f,#111111', synergy: '#7b4bc4,#9b5de5,#111111', community: '#3fb39a,#2f9e8a,#111111' }, burst: ['#7b4bc4', '#d1499b', '#3fb39a', '#c7b23a', '#33352f']
   };
 
-  var state = { tab: 'home', stack: [], scope: 'local', topic: '', bindPick: '', bindMode: 'code', leadDone: false, charityId: '' };
+  var state = { tab: 'home', stack: [], ys: [], from: null, scope: 'local', topic: '', bindPick: '', bindMode: 'code', leadDone: false, charityId: '' };
   var lastSeen = { id: '', points: 0 };
   var carouselTimer = null;
 
@@ -61,9 +61,21 @@
     about: '关于我们', data: '我的数据', ledger: '积分明细', claims: '我的申报', orders: '我的兑换',
     members: '门店成员', bind: '绑定门店', join: '加入联合会', charity: '公益参与', charityItem: '公益项目', rules: '积分规则', friends: '我的商友' };
   function view() { return state.stack.length ? state.stack[state.stack.length - 1] : state.tab; }
-  function go(tab) { state.tab = tab; state.stack = []; render(); $page.scrollTop = 0; }
-  function push(v) { state.stack.push(v); render(); $page.scrollTop = 0; }
-  function back() { state.stack.pop(); render(); $page.scrollTop = 0; }
+  // 导航：state.ys 记录二级页面栈下面每一层的滚动位置；state.from 记录从页面内跳到另一个 tab 前的位置，用于返回
+  function go(tab) { state.tab = tab; state.stack = []; state.ys = []; state.from = null; render(); $page.scrollTop = 0; }
+  function goFrom(tab) {
+    if (tab === state.tab && !state.stack.length) return;
+    var from = { tab: state.tab, stack: state.stack.slice(), ys: state.ys.slice(), y: $page.scrollTop };
+    state.tab = tab; state.stack = []; state.ys = []; state.from = from; render(); $page.scrollTop = 0;
+  }
+  function push(v) { state.ys.push($page.scrollTop); state.stack.push(v); render(); $page.scrollTop = 0; }
+  function back() {
+    var y = 0;
+    if (state.stack.length) { state.stack.pop(); y = state.ys.pop() || 0; }
+    else if (state.from) { var f = state.from; state.from = null; state.tab = f.tab; state.stack = f.stack; state.ys = f.ys; y = f.y; }
+    render({ quiet: true });
+    $page.scrollTop = y;
+  }
 
   function render(opts) {
     opts = opts || {};
@@ -72,7 +84,7 @@
     $title.textContent = TITLES[v] || '麓商联积分';
     var sub = state.stack.length > 0;
     $tabbar.style.display = sub ? 'none' : '';
-    $back.style.display = sub ? 'block' : 'none';
+    $back.style.display = sub || state.from ? 'block' : 'none';
     Array.prototype.forEach.call($tabbar.children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === state.tab); });
     if (carouselTimer) { clearInterval(carouselTimer); carouselTimer = null; }
     $page.innerHTML = VIEWS[v](c);
@@ -157,7 +169,7 @@
   function viewHome(c) {
     var db = LSL.db(), m = c && c.merchant;
     var rewards = db.rewards.filter(function (r) { return r.active; }).sort(function (a, b) { return a.cost - b.cost; });
-    var dt = districtTasks(), list = dt.local.concat(dt.glob);
+    var dt = districtTasks(), list = dt.local;
     var N = m ? 5 : 4, n = 0;
     var h = hero(c);
     h += band();
@@ -178,9 +190,10 @@
       }).join('') + '</div><p class="mono" style="margin-top:10px;letter-spacing:.08em">兑换只扣可用积分，年度贡献值不扣减</p></section>';
     }
 
-    h += '<section class="block">' + secHead(++n, N, '本月可参与', '<a data-go="tasks">全部 ' + list.length + ' 项 →</a>');
-    h += '<div class="scope-line rv">当前商圈 ' + districtChip() + '<span class="muted">优先显示本商圈，其后为全域活动</span></div>';
-    h += list.length ? '<div class="task-list tilt">' + list.slice(0, 3).map(function (t, i) { return taskCard(t, i, c); }).join('') + '</div>' : '<div class="empty">本月暂无开放活动</div>';
+    // 首页只展示当前商圈的活动，全域活动只提示数量
+    h += '<section class="block">' + secHead(++n, N, '本月可参与', '<a data-go="tasks" data-scope="local">本商圈 ' + list.length + ' 项 →</a>');
+    h += '<div class="scope-line rv">当前商圈 ' + districtChip() + (dt.glob.length ? '<a class="glob-more" data-go="tasks" data-scope="global">另有全域活动 ' + dt.glob.length + ' 项 →</a>' : '') + '</div>';
+    h += list.length ? '<div class="task-list tilt">' + list.slice(0, 3).map(function (t, i) { return taskCard(t, i, c); }).join('') + '</div>' : '<div class="empty">本商圈本月暂无活动' + (dt.glob.length ? '，看看全域活动' : '') + '</div>';
     h += '</section>';
 
     h += '<section class="block">' + secHead(++n, N, '本月兑换权益', '<a data-go="mall">积分商城 →</a>');
@@ -586,7 +599,7 @@
         close();
         var c = LSL.current();
         toast(r.isNew ? '注册成功，欢迎加入麓商联' : '登录成功');
-        if (!c.merchant) { state.bindPick = ''; state.bindMode = 'code'; state.stack = ['bind']; render(); $page.scrollTop = 0; return; }
+        if (!c.merchant) { state.bindPick = ''; state.bindMode = 'code'; state.stack = ['bind']; state.ys = [0]; state.from = null; render(); $page.scrollTop = 0; return; }
         render();
         if (after) after();
       });
@@ -704,7 +717,7 @@
     if (to === 'data') return need(function () { push('data'); });
     if (to === 'academy') return openAcademy();
     if (VIEWS[to] && ['home', 'tasks', 'mall', 'me'].indexOf(to) < 0) return push(to);
-    go(to);
+    goFrom(to);
   }
   $tabbar.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) go(b.getAttribute('data-tab')); });
   $back.addEventListener('click', back);
@@ -712,7 +725,7 @@
     var t = e.target.closest('[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-lead-again]');
     if (!t || !$page.contains(t)) return;
     var d = t.dataset;
-    if (d.go) return go(d.go);
+    if (d.go) { if (d.scope) state.scope = d.scope; return goFrom(d.go); }
     if (d.push) { if (d.push === 'join') state.leadDone = false; return d.push === 'bind' ? (state.bindPick = '', state.bindMode = 'code', need0(function () { push('bind'); })) : push(d.push); }
     if (d.link !== undefined) return link(d.link);
     if (d.scope) { state.scope = d.scope; return render(); }
@@ -722,7 +735,7 @@
     if (d.claim) return need(function () { openClaim(d.claim); });
     if (d.redeem) return need(function () { openRedeem(d.redeem); });
     if (d.login !== undefined) return openLogin();
-    if (d.logout !== undefined) { if (confirmSafe('确认退出登录？')) { LSL.logout(); state.stack = []; state.tab = 'home'; toast('已退出'); render(); } return; }
+    if (d.logout !== undefined) { if (confirmSafe('确认退出登录？')) { LSL.logout(); state.stack = []; state.ys = []; state.from = null; state.tab = 'home'; toast('已退出'); render(); } return; }
     if (d.pick !== undefined) { state.bindPick = d.pick; state.bindMode = 'code'; render(); $page.scrollTop = 0; return; }
     if (d.bindMode) { state.bindMode = d.bindMode; if (d.bindMode === 'apply') state.bindPick = ''; render(); return; }
     if (d.topic) { state.topic = d.topic; return render(); }
