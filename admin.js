@@ -300,8 +300,9 @@
   /* ---------- 商学院：报名在麓客+小程序，后台按到场名单发分 ---------- */
   function vAcademy() {
     var ac = LSL.db().academy, h = head('商学院', '报名在麓客+小程序');
-    h += '<div class="a-sub">报名入口</div><form id="academyForm" class="card rv">' + field('麓客+小程序链接（商户端「商学院」入口）', 'link', ac.link, 'text', 'required') +
-      '<p class="muted" style="font-size:12px;margin:-6px 0 12px">可填小程序短链（如 #小程序://麓客+/xxxx，商户端提供复制）或 URL Scheme / https 链接（商户端可直接打开）。</p><button class="btn" type="submit">保存链接</button></form>';
+    h += '<div class="a-sub">报名入口</div><form id="academyForm" class="card rv">' + upload('麓客+小程序码（商户端「商学院」入口展示，微信内长按识别直接进入）', 'qr', ac.qr) +
+      field('麓客+小程序链接（备用）', 'link', ac.link, 'text') +
+      '<p class="muted" style="font-size:12px;margin:-6px 0 12px">小程序短链（如 #小程序://麓客+/xxxx）商户端只能复制；填 URL Scheme / https 链接时商户端显示“打开”按钮。</p><button class="btn" type="submit">保存</button></form>';
     h += '<div class="a-sub">课程与到场发分 <button class="btn sm" data-course-edit="">＋ 新增课程</button></div>';
     h += '<table class="tbl rv"><tr><th>课程</th><th>讲师</th><th>时间 / 地点</th><th>到场分值</th><th>已发分门店</th><th>操作</th></tr>' + ac.courses.slice().sort(function (a, b) { return b.start - a.start; }).map(function (c) {
       var aw = c.awarded || [];
@@ -359,7 +360,7 @@
     } else if (tabs.content === 'join') {
       var j = ct.join;
       h += '<form id="joinForm" class="card rv" style="max-width:760px">' + field('标题', 'title', j.title) + area('会员简介（首页圆圈入口进入后显示）', 'intro', j.intro) +
-        '<div class="row">' + area('非会员（每行一条）', 'nonMember', j.nonMember.join('\n')) + area('会员 · 麓伴 / 麓荟（每行一条）', 'member', j.member.join('\n')) + '</div>' +
+        '<div class="row">' + area('非会员（每行一条）', 'nonMember', j.nonMember.join('\n')) + area('会员 · 麓伴 / 麓友（每行一条）', 'member', j.member.join('\n')) + '</div>' +
         '<p class="muted" style="font-size:12px;margin:-6px 0 12px">会员与非会员的区别显示在首屏积分卡下方，以及入会页面。</p><button class="btn" type="submit">保存</button></form>';
     } else if (tabs.content === 'friends') {
       h += '<div class="a-sub">我的商友 · 所有商户看到的都一样 <button class="btn sm" data-friend-edit="">＋ 新增商友</button></div>';
@@ -431,7 +432,7 @@
     return h;
   }
 
-  /* ---------- 入会申请（麓伴 / 麓荟） ---------- */
+  /* ---------- 入会申请（麓伴 / 麓友） ---------- */
   function vLeads() {
     var all = LSL.db().leads, f = tabs.leads;
     var list = all.filter(function (l) { return f === 'all' || l.status === f; });
@@ -703,7 +704,7 @@
       fo.items.forEach(function (q, i) { q.name = fd.get('name' + i); q.handle = fd.get('handle' + i); q.image = fd.get('image' + i); });
       LSL.save(); LSL.log('更新关注二维码'); toast('已保存');
     } else if (f.id === 'academyForm') {
-      LSL.db().academy.link = String(fd.get('link')).trim(); LSL.save(); LSL.log('更新商学院报名链接'); toast('已保存');
+      var ac = LSL.db().academy; ac.link = String(fd.get('link') || '').trim(); ac.qr = fd.get('qr') || ''; LSL.save(); LSL.log('更新商学院报名入口'); toast('已保存');
     } else if (f.id === 'aboutForm') {
       var ab = ct.about; ab.intro = fd.get('intro'); ab.mission = fd.get('mission'); LSL.save(); LSL.log('更新关于我们'); toast('已保存');
     } else return;

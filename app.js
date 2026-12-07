@@ -123,7 +123,7 @@
   function memberCompare(c) {
     var j = LSL.db().content.join, m = c && c.merchant;
     var h = '<div class="member-cmp rv"><div class="col"><div class="mono">非会员</div><ul>' + j.nonMember.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
-    h += '<div class="col on"><div class="mono">联合会会员 · 麓伴 / 麓荟</div><ul>' + j.member.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
+    h += '<div class="col on"><div class="mono">联合会会员 · 麓伴 / 麓友</div><ul>' + j.member.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
     h += m && m.memberType ? '<p class="member-note rv">本店已是 ' + memberBadge(m) + '</p>' : '<button class="btn block rv member-go" data-push="join">成为联合会成员</button>';
     return h;
   }
@@ -457,11 +457,11 @@
     h += '<div class="topics rv">' + db.content.topics.map(function (t) { return '<button data-topic="' + t.id + '" class="' + (topic && t.id === topic.id ? 'on' : '') + '">' + esc(t.name) + '</button>'; }).join('') + '</div>';
     var s = topic && staffOf(topic.staffId);
     if (s) h += '<div class="card contact rv"><div class="staff-row">' + ava(s.name, s.color, s.photo) + '<div class="info"><b>' + esc(s.name) + '</b><span class="t">' + esc(s.title) + '</span><p>负责：' + esc(s.duties) + '</p></div></div>' +
-      '<span class="tel">' + esc(s.phone) + '</span><div class="acts"><a class="btn sm" href="tel:' + esc(s.phone.replace(/-/g, '')) + '">一键拨号</a><button class="btn sm green" data-copy="' + esc(s.wechat) + '">复制微信号</button></div></div>';
+      (s.wechat ? '<span class="tel">微信 ' + esc(s.wechat) + '</span>' : '') + '<div class="acts"><button class="btn sm green" data-copy="' + esc(s.wechat) + '">复制微信号</button></div></div>';
     h += '</section>';
     h += '<section class="block">' + secHead(2, 3, '工作人员', staff.length + ' 位');
     h += '<div class="task-list">' + staff.map(function (x) {
-      return '<div class="card staff-row rv">' + ava(x.name, x.color, x.photo) + '<div class="info"><b>' + esc(x.name) + '</b><span class="t">' + esc(x.title) + '</span><p>' + esc(x.duties) + '</p></div><div class="acts"><a class="btn sm" href="tel:' + esc(x.phone.replace(/-/g, '')) + '">拨号</a><button class="btn sm green" data-copy="' + esc(x.wechat) + '">微信</button></div></div>';
+      return '<div class="card staff-row rv">' + ava(x.name, x.color, x.photo) + '<div class="info"><b>' + esc(x.name) + '</b><span class="t">' + esc(x.title) + '</span><p>' + esc(x.duties) + '</p></div>' + (x.wechat ? '<div class="acts"><button class="btn sm green" data-copy="' + esc(x.wechat) + '">复制微信</button></div>' : '') + '</div>';
     }).join('') + '</div></section>';
     h += '<section class="block">' + secHead(3, 3, '麓商联', 'ABOUT') + '<div class="card rv"><p style="font-size:14px;line-height:1.75">' + esc(ab.intro) + '</p><p class="heavy" style="margin-top:12px;font-size:16px">' + esc(ab.mission) + '</p></div>';
     h += '<button class="btn block rv" style="margin-top:16px" data-push="join">了解麓客商业与机构联合会</button></section>';
@@ -651,14 +651,15 @@
 
   // 商学院：课程在麓客+小程序报名（链接后台可改）
   function openAcademy() {
-    var link = LSL.db().academy.link || '';
+    var ac = LSL.db().academy, link = ac.link || '', qr = ac.qr || '';
     var isUrl = /^(https?:|weixin:)/.test(link);
+    // 小程序码必须用 <img> 直接展示，微信内才能长按识别
     sheet('商学院报名', '<p style="font-size:13px;line-height:1.8">商学院课程统一在<b>麓客+</b>小程序报名，最新课程以小程序为准。上完课后，运营人员按到场名单在后台发放商圈共生值。</p>' +
-      '<div class="card" style="margin:14px 0;word-break:break-all"><div class="mono">小程序链接</div><div style="font-size:13px;margin-top:4px">' + esc(link || '（未设置）') + '</div></div>' +
+      (qr ? '<div class="ac-qr"><img src="' + esc(qr) + '" alt="麓客+小程序码" /><b>长按识别小程序码</b><small>在微信中长按上图，进入麓客+报名</small></div>' : '') +
       (isUrl ? '<a class="btn block" href="' + esc(link) + '">打开麓客+小程序</a>' : '') +
-      '<button class="btn ' + (isUrl ? 'ghost ' : '') + 'block" style="margin-top:10px" data-copy-link>复制链接，到微信中打开</button>', function (el) {
+      (link ? '<button class="btn ' + (isUrl || qr ? 'ghost ' : '') + 'block" style="margin-top:10px" data-copy-link>复制小程序链接</button>' : ''), function (el) {
       var b = el.querySelector('[data-copy-link]');
-      b.addEventListener('click', function () { copyText(link, '链接已复制，粘贴到微信聊天中点击打开'); });
+      if (b) b.addEventListener('click', function () { copyText(link, '链接已复制，粘贴到微信聊天中点击打开'); });
     });
   }
 

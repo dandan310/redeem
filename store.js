@@ -30,8 +30,9 @@
     { min: 1000, name: '共生', en: 'PARTNER' }, { min: 2000, name: '灯塔', en: 'BEACON' }
   ];
   var REWARD_CATS = ['经营服务', '曝光推广', '活动福利'];
-  // 入会申请：麓客商业与机构联合会（麓伴 / 麓荟），后台人工审核；会员在商户端只做身份标识
-  var MEMBER_TYPES = ['麓伴成员', '麓荟成员'];
+  // 入会申请：麓客商业与机构联合会（麓伴 / 麓友），后台人工审核；会员在商户端只做身份标识
+  var ACADEMY_QR = 'assets/lukeplus-qr.png';
+  var MEMBER_TYPES = ['麓伴成员', '麓友成员'];
   var LEAD_STATUS = { 'new': '待审核', contacted: '已联系', approved: '已通过', invalid: '未通过' };
   // 首页统计数据：系统自动统计的口径（商户端数字下方会显示口径说明）
   var STAT_METRICS = {
@@ -39,7 +40,7 @@
     activities: { name: '本月开放活动数', note: '当前开放报名的活动' },
     donation: { name: '公益项目已筹金额', note: '各公益项目已确认到账金额之和' },
     points: { name: '累计发放积分', note: '审核通过后发放的积分合计' },
-    members: { name: '联合会会员数', note: '审核通过的麓伴 / 麓荟成员门店' }
+    members: { name: '联合会会员数', note: '审核通过的麓伴 / 麓友成员门店' }
   };
   var LINKS = { tasks: '本月活动', charity: '公益参与', mall: '兑换页', join: '加入联合会', rules: '积分规则', about: '关于我们', data: '我的数据', academy: '商学院（麓客+小程序）', '': '不跳转' };
   var ADMIN_ROLES = { 'super': '超级管理员', ops: '运营人员' };
@@ -106,7 +107,7 @@
 
     var merchants = [
       ['m1', '湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102', ['d1'], '麓伴成员'], ['m2', '麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108', ['d1'], ''],
-      ['m3', '跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201', ['d2'], '麓荟成员'], ['m4', '水岸花事', '零售 · 花艺', '陈默', 'A-115', ['d1'], ''],
+      ['m3', '跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201', ['d2'], '麓友成员'], ['m4', '水岸花事', '零售 · 花艺', '陈默', 'A-115', ['d1'], ''],
       ['m5', '小麓书房', '文化 · 书店', '何川', 'C-003', ['d2'], ''], ['m6', '湖光骑行社', '运动 · 户外', '吴越', 'B-012', ['d2'], '']
     ].map(function (x, i) {
       return { id: x[0], name: x[1], category: x[2], contact: x[3], unit: x[4], code: 'LH00' + (i + 1), bindCode: String(2601 + i), districts: x[5], memberType: x[6],
@@ -173,6 +174,7 @@
     // 商学院：课程在麓客+小程序报名；后台按到场名单发分
     var academy = {
       link: '#小程序://麓客+/ylk9ZK9DSML1QaC',
+      qr: ACADEMY_QR,  // 麓客+小程序码：微信内长按识别直接打开
       courses: [
         { id: 'ac1', title: '小店私域与会员运营', teacher: '许妍', start: later(3, 14), place: '麓坊中心 2F 多功能厅', points: 30, desc: '会员分层、社群欢迎语、复购活动设计。', awarded: [] },
         { id: 'ac2', title: '用手机拍出门店质感', teacher: '周舟', start: later(10, 15), place: '湖畔草坪 · 户外', points: 30, desc: '光线、构图、修图三步。', awarded: [] },
@@ -226,7 +228,7 @@
           title: '麓客商业与机构联合会',
           intro: '（会员简介待提供）麓客商业与机构联合会连接麓湖的商户、品牌与机构，一起做生意、做公益、做社区。',
           nonMember: ['登录并绑定门店后即可查看积分', '参与活动、公益项目并申报积分', '用积分兑换经营与曝光权益'],
-          member: ['包含非会员的全部功能', '麓伴 / 麓荟成员身份标识', '更多会员权益待公布']
+          member: ['包含非会员的全部功能', '麓伴 / 麓友成员身份标识', '更多会员权益待公布']
         },
         friends: friends,
         follow: {
@@ -279,7 +281,7 @@
     );
     db.leads.push(
       { id: 'ld1', name: '王先生', company: '山野咖啡烘焙', phone: '13612345678', type: '麓伴成员', status: 'new', note: '', createdAt: ago(0, 3) },
-      { id: 'ld2', name: '许妍', company: '跃动瑜伽馆', phone: '13800000003', type: '麓荟成员', status: 'approved', note: '已通过，门店已标记会员', createdAt: ago(20) }
+      { id: 'ld2', name: '许妍', company: '跃动瑜伽馆', phone: '13800000003', type: '麓友成员', status: 'approved', note: '已通过，门店已标记会员', createdAt: ago(20) }
     );
     return db;
   }
@@ -312,13 +314,18 @@
   /* ---------- 存储 ---------- */
   var cache = null;
   var listeners = [];
-  // 门店所属商圈只能单选：旧数据里选了多个的只保留第一个
-  function oneDistrict(db) {
+  // 兼容已存的 v7 数据：门店商圈只保留一个；麓荟成员 → 麓友成员；商学院补默认小程序码
+  function migrate(db) {
     (db.merchants || []).concat(db.applications || []).forEach(function (x) { if (x.districts && x.districts.length > 1) x.districts = x.districts.slice(0, 1); });
+    (db.merchants || []).forEach(function (m) { if (m.memberType === '麓荟成员') m.memberType = '麓友成员'; });
+    (db.leads || []).forEach(function (l) { if (l.type === '麓荟成员') l.type = '麓友成员'; });
+    var j = db.content && db.content.join;
+    if (j && j.member) j.member = j.member.map(function (x) { return String(x).replace(/麓荟/g, '麓友'); });
+    if (db.academy && db.academy.qr === undefined) db.academy.qr = ACADEMY_QR;
   }
   function load() {
     if (cache) return cache;
-    try { var raw = localStorage.getItem(DB_KEY); if (raw) { cache = JSON.parse(raw); oneDistrict(cache); return cache; } } catch (e) { /* ignore */ }
+    try { var raw = localStorage.getItem(DB_KEY); if (raw) { cache = JSON.parse(raw); migrate(cache); return cache; } } catch (e) { /* ignore */ }
     cache = seed(); save(true); return cache;
   }
   function save(silent) {
@@ -504,7 +511,7 @@
     },
     redeem: function (mid, rid, userId) { var r = redeemInto(load(), mid, rid, userId); if (r.ok) save(); return r; },
 
-    /* 入会申请：麓伴 / 麓荟成员，后台人工审核 */
+    /* 入会申请：麓伴 / 麓友成员，后台人工审核 */
     submitLead: function (d) {
       if (!d.name || !LSL.validPhone(d.phone)) return { ok: false, msg: '请填写姓名和正确的手机号' };
       if (!d.company) return { ok: false, msg: '请填写公司 / 品牌名' };
