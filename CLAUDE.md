@@ -29,6 +29,7 @@ python3 -m http.server 8000
   - **积分发放的不变式**：发分时必须同时更新 `merchant.points`（可用积分）、`merchant.sections[板块]`（分项），并写一条 `ledger` 流水；年度贡献值 = 三个分项之和（`LSL.annual`），兑换只扣可用积分、不扣贡献值。新增发分 / 撤回路径时沿用已有内部函数，不要单独改某一项。
   - 三大板块（`donation` / `synergy` / `community`）的名称、等级档位、各类枚举定义在文件顶部常量中，并通过 `LSL.SECTIONS` 等导出给两端；各板块的规则文案在 `db.content.rules`（后台可改，用 `LSL.rules()` 读取）。
   - 商圈：`db.districts`，门店 `merchant.districts` 只放一个商圈（单选，数组形式保留；`load()` 会把旧数据截成一个），活动 `task.districts` 为空表示全域活动；当前商圈用 `LSL.currentDistrict()` / `LSL.setDistrict()`。公益项目捐赠走 `LSL.submitCharity`（申报带 `projectId`，审核通过 / 撤回时同步项目已筹金额）。
+  - **非商户个人用户**：个人账号也存在 `db.merchants` 里，`kind: 'person'`（`LSL.isPerson`），复用积分发放 / 申报 / 兑换路径；凡是“门店”含义的列表、统计、绑定都要用 `LSL.stores()` 排除个人账号。活动与权益的 `audience`（`all` / `merchant` / `person`）由 `LSL.audienceOk` 判断，store 方法内部也会校验。
   - 后台权限判断（`LSL.isSuper()`、至少保留一名超级管理员等）在 store 方法内部做，UI 层只负责隐藏入口。
   - 如果改动数据结构导致旧的 localStorage 数据不兼容，需要提升 `DB_KEY` 的版本号（并同步 README），或在控制台 `LSL.reset()` 恢复演示数据。
 - **`app.js`（商户端）**：模拟手机外框内的单页应用。`state.tab` 为底部 4 个 tab，`state.stack` 为二级页面栈（`push` / `back`）；`VIEWS` 表把视图名映射到返回 HTML 字符串的函数，`render()` 整体重写 `#page` 的 `innerHTML`，然后运行 `LSLFX.run`。交互全部通过 `#page` 上的一个委托点击监听，按 `data-*` 属性分发（`data-push`、`data-go`、`data-claim`……）——新增按钮时要把属性加进那个 `closest(...)` 选择器列表。需要登录 / 绑定门店的操作包在 `need(fn)` 里。所有插值文本要过 `esc()`。

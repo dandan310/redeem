@@ -15,7 +15,7 @@
     fxSec: { donation: '#d1499b,#c2417f,#111111', synergy: '#7b4bc4,#9b5de5,#111111', community: '#3fb39a,#2f9e8a,#111111' }, burst: ['#7b4bc4', '#d1499b', '#3fb39a', '#c7b23a', '#33352f']
   };
 
-  var state = { tab: 'home', stack: [], ys: [], from: null, scope: 'local', topic: '', bindPick: '', bindMode: 'code', leadDone: false, charityId: '', contribSec: '' };
+  var state = { tab: 'home', stack: [], ys: [], from: null, scope: 'local', topic: '', bindPick: '', bindMode: 'code', leadDone: false, charityId: '', contribSec: '', tcat: '' };
   var lastSeen = { id: '', points: 0 };
   var carouselTimer = null;
 
@@ -28,6 +28,10 @@
   function no(i) { return pad(i + 1); }
   var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
   function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $screen.appendChild(t); setTimeout(function () { t.remove(); }, 1900); }
+  // 身份：个人账号（非麓之山湖商户）；按身份过滤活动 / 权益（游客全部可见）
+  function isP(c) { return !!(c && c.merchant && LSL.isPerson(c.merchant)); }
+  function canSee(item, c) { return LSL.audienceOk(item, c && c.merchant); }
+  function audChip(item) { var a = item.audience || 'all'; return a === 'all' ? '' : '<span class="chip aud ' + a + '">' + esc(LSL.AUDIENCES[a]) + '</span>'; }
   function chip(sec) { var s = LSL.section(sec); return s ? '<span class="chip ' + s.key + '">' + esc(s.name) + '</span>' : ''; }
   function secHead(n, total, label, right) {
     return '<div class="sec-head rv"><span class="mono"><b><i class="sn">' + pad(n) + '</i><i class="st"> / ' + pad(total) + '</i></b> · ' + esc(label) + '</span>' + (right ? '<span class="mono more">' + right + '</span>' : '') + '</div>';
@@ -45,6 +49,7 @@
     if (!r.active) return '<span class="muted">已下架</span>';
     if (r.stock <= 0) return '<span class="muted">已兑完</span>';
     if (!m) return '<span class="muted">登录后查看是否可兑换</span>';
+    if (!LSL.audienceOk(r, m)) return '<span class="muted">' + esc(LSL.AUDIENCES[r.audience]) + '兑换</span>';
     return m.points >= r.cost ? '<span class="ok-text">积分足够，可立即兑换</span>' : '<span class="lack-text">还差 ' + (r.cost - m.points) + ' 分</span>';
   }
   function staffOf(id) { return LSL.find('staff', id); }
@@ -98,7 +103,7 @@
   function need(fn) {
     var c = LSL.current();
     if (!c) return openLogin(function () { need(fn); });
-    if (!c.merchant) { toast('请先绑定你的门店'); return push('bind'); }
+    if (!c.merchant) { toast('请先绑定门店，或开通个人账号'); return push('bind'); }
     fn(c);
   }
 
@@ -150,7 +155,7 @@
     var m = c.merchant, annual = LSL.annual(m), lv = LSL.level(annual), month = LSL.monthEarned(m.id);
     var pct = lv.next ? Math.round((annual - lv.cur.min) / (lv.next.min - lv.cur.min) * 100) : 100;
     var delta = lastSeen.id === m.id ? m.points - lastSeen.points : 0;
-    var h = '<div class="store-line"><div><div class="name">' + esc(m.name) + ' ' + memberBadge(m) + '</div><div class="meta">' + esc(m.category) + ' · ' + esc(m.code) + (c.member.role === 'owner' ? ' · 店长' : ' · 店员') + '</div></div><span class="lv-chips">' + districtChip() + '<span class="chip plain">Lv.' + (lv.idx + 1) + ' ' + esc(lv.cur.name) + '</span></span></div>';
+    var h = '<div class="store-line"><div><div class="name">' + esc(m.name) + ' ' + (isP(c) ? '<span class="chip aud person">个人</span>' : memberBadge(m)) + '</div><div class="meta">' + esc(m.category) + ' · ' + esc(m.code) + (isP(c) ? ' · 积分记在个人账号' : c.member.role === 'owner' ? ' · 店长' : ' · 店员') + '</div></div><span class="lv-chips">' + districtChip() + '<span class="chip plain">Lv.' + (lv.idx + 1) + ' ' + esc(lv.cur.name) + '</span></span></div>';
     h += '<div class="points-card rv">';
     if (delta) h += '<span class="fly ' + (delta > 0 ? 'up' : 'down') + '">' + (delta > 0 ? '+' : '') + delta + '</span>';
     h += '<div class="mono">AVAILABLE POINTS · 可用积分</div>';
@@ -163,8 +168,9 @@
   function guestCard(c) {
     if (c && !c.merchant) {
       var pend = LSL.membershipsOf(c.user.id).filter(function (x) { return x.status === 'pending'; })[0];
-      return '<div class="guest-card rv"><div class="mono">WELCOME · ' + esc(maskPhone(c.user.phone)) + '</div><h3>' + (pend ? '门店绑定审核中' : '还差一步：绑定你的门店') + '</h3><p>' +
-        (pend ? '运营人员确认后即可查看积分。也可以向店长要绑定码，立即绑定。' : '积分记在门店名下。用门店绑定码可立即绑定，也可以提交审核。') + '</p><button class="btn block" data-push="bind">' + (pend ? '用绑定码立即绑定' : '去绑定门店') + '</button></div>';
+      return '<div class="guest-card rv"><div class="mono">WELCOME · ' + esc(maskPhone(c.user.phone)) + '</div><h3>' + (pend ? '门店绑定审核中' : '还差一步：选择你的身份') + '</h3><p>' +
+        (pend ? '运营人员确认后即可查看积分。也可以向店长要绑定码，立即绑定。' : '麓之山湖商户绑定门店，积分记在门店名下；不是商户也可以开通个人账号，参加面向个人的活动。') + '</p><button class="btn block" data-push="bind">' + (pend ? '用绑定码立即绑定' : '我是麓之山湖商户 · 绑定门店') + '</button>' +
+        (pend ? '' : '<button class="btn ghost block" style="margin-top:10px" data-personal>非麓之山湖商户 · 开通个人账号</button>') + '</div>';
     }
     return '<div class="guest-card rv"><div class="mono">GUEST · 游客模式</div><h3>登录后查看<br>你的门店积分</h3><p>不是会员也可以登录查看积分。手机号验证码登录，30 天内免登录。</p><button class="btn block" data-login>手机号登录 / 注册</button></div>';
   }
@@ -178,15 +184,15 @@
     charity: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>'
   };
   // 当前商圈的活动在前，全域活动在后
-  function districtTasks() {
-    var d = LSL.currentDistrict(), all = LSL.db().tasks.filter(function (t) { return t.active; });
+  function districtTasks(cat) {
+    var c = LSL.current(), d = LSL.currentDistrict(), all = LSL.db().tasks.filter(function (t) { return t.active && canSee(t, c) && (!cat || t.cat === cat); });
     var local = d ? all.filter(function (t) { return (t.districts || []).indexOf(d.id) >= 0; }) : [];
     var glob = all.filter(function (t) { return LSL.isGlobalTask(t); });
     return { d: d, local: local, glob: glob };
   }
   function viewHome(c) {
     var db = LSL.db(), m = c && c.merchant;
-    var rewards = db.rewards.filter(function (r) { return r.active; }).sort(function (a, b) { return a.cost - b.cost; });
+    var rewards = db.rewards.filter(function (r) { return r.active && canSee(r, c); }).sort(function (a, b) { return a.cost - b.cost; });
     var dt = districtTasks(), list = dt.local;
     var N = 3, n = 0;
     var h = hero(c);
@@ -241,7 +247,7 @@
     var pend = c && c.merchant ? LSL.db().claims.filter(function (x) { return x.taskId === t.id && x.merchantId === c.merchant.id && x.status === 'pending'; }).length : 0;
     var where = LSL.isGlobalTask(t) ? '<span class="chip plain">全域</span>' : t.districts.map(function (id) { return '<span class="chip plain">' + esc(LSL.districtName(id)) + '</span>'; }).join('');
     var steps = [['报名', t.signup], ['参与', t.join], ['完成', t.finish]].filter(function (x) { return x[1]; });
-    return '<div class="card task rv"><span class="idx">' + no(i) + '</span><div class="top">' + chip(t.section) + where + '</div>' +
+    return '<div class="card task rv"><span class="idx">' + no(i) + '</span><div class="top">' + (t.cat ? '<span class="chip cat">' + esc(t.cat) + '</span>' : '') + audChip(t) + chip(t.section) + where + '</div>' +
       '<h4>' + esc(t.title) + '</h4><p class="desc">' + esc(t.desc) + '</p>' +
       (steps.length ? '<dl class="steps3">' + steps.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>' : '') +
       '<div class="foot"><div class="pts"><div class="num">' + esc(t.pointsText || (t.points + ' 分')) + '</div><div class="verify">完成并核验后发放 · ' + esc(t.verify) + '</div></div>' +
@@ -276,11 +282,13 @@
 
   /* ---------- 参与：按商圈 ---------- */
   function viewTasks(c) {
-    var dt = districtTasks(), d = dt.d;
+    var dt = districtTasks(state.tcat), d = dt.d;
     var list = state.scope === 'global' ? dt.glob : dt.local;
     var h = '<div class="mono" style="margin-bottom:6px">PARTICIPATE · ' + esc(LSL.monthLabel(Date.now())) + '</div><h2 class="sec-title"><span class="marker">本月可参与</span></h2>';
     h += '<div class="seg"><button data-scope="local" class="' + (state.scope !== 'global' ? 'on' : '') + '">当前商圈' + (d ? ' · ' + esc(d.name) : '') + '</button><button data-scope="global" class="' + (state.scope === 'global' ? 'on' : '') + '">全域活动</button></div>';
     if (state.scope !== 'global') h += '<div class="scope-line rv">当前商圈 ' + districtChip() + '<span class="muted">' + (LSL.myDistricts().length > 1 ? '点击切换商圈' : '') + '</span></div>';
+    h += '<div class="topics cat-filter">' + [''].concat(LSL.TASK_CATS).map(function (k) { return '<button data-tcat="' + esc(k) + '" class="' + (state.tcat === k ? 'on' : '') + '">' + esc(k || '全部') + '</button>'; }).join('') + '</div>';
+    if (c && c.merchant) h += '<p class="mono aud-tip">' + (isP(c) ? '个人账号：显示面向非商户与两类均可参加的活动' : '商户：显示面向商户与两类均可参加的活动') + '</p>';
     h += list.length ? '<div class="task-list tilt">' + list.map(function (t, i) { return taskCard(t, i, c); }).join('') + '</div>' : '<div class="empty">' + (state.scope === 'global' ? '本月暂无全域活动' : '本商圈本月暂无活动，看看全域活动') + '</div>';
     h += '<p class="mono" style="letter-spacing:.08em;margin-top:18px;text-align:center">报名不计分 · 完成并核验后发放积分（以确认规则为准）</p>';
     return h;
@@ -337,13 +345,13 @@
   /* ---------- 兑换 ---------- */
   function viewMall(c) {
     var db = LSL.db(), m = c && c.merchant;
-    var list = db.rewards.filter(function (r) { return r.active; });
+    var list = db.rewards.filter(function (r) { return r.active && canSee(r, c); });
     var h = '<div class="mono" style="margin-bottom:6px">REDEEM · 积分商城</div><h2 class="sec-title"><span class="marker">用积分换权益</span></h2>';
     h += m ? '<div class="card t1 rv" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px"><div><div class="mono">AVAILABLE</div><div class="heavy">可用积分</div></div><div class="num" style="font-size:calc(44px * var(--ns))">' + fmtNum(m.points) + '</div></div>'
       : '<div class="card t1 rv" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px"><div class="heavy">登录后查看可用积分</div><button class="btn sm" data-login>登录</button></div>';
     h += '<div class="mall-grid tilt">' + list.map(function (r, i) {
       var can = m && r.stock > 0 && m.points >= r.cost;
-      return '<div class="card mall-card rv"><div class="cover"><span class="mono">' + esc(r.category) + '</span><span class="num">' + no(i) + '</span></div><h4>' + esc(r.name) + '</h4><p class="sub">' + esc(r.desc) + '</p>' +
+      return '<div class="card mall-card rv"><div class="cover"><span class="mono">' + esc(r.category) + '</span>' + audChip(r) + '<span class="num">' + no(i) + '</span></div><h4>' + esc(r.name) + '</h4><p class="sub">' + esc(r.desc) + '</p>' +
         (r.cond || r.valid ? '<p class="terms">' + (r.cond ? '条件：' + esc(r.cond) : '') + (r.cond && r.valid ? '<br>' : '') + (r.valid ? '有效期：' + esc(r.valid) : '') + '</p>' : '') +
         '<div class="cost"><span class="num">' + r.cost + '<small class="mono"> PTS</small></span><span class="mono">余 ' + r.stock + '</span></div><div style="font-size:11px;font-weight:800;margin-bottom:8px">' + shortfall(m, r) + '</div>' +
         '<button class="btn sm block' + (can ? '' : ' ghost') + '" data-redeem="' + r.id + '"' + (r.stock <= 0 ? ' disabled' : '') + '>' + (r.stock <= 0 ? '已兑完' : '立即兑换') + '</button></div>';
@@ -360,8 +368,9 @@
       return h + footer();
     }
     var u = c.user, m = c.merchant;
-    h += '<div class="me-head rv">' + ava(u.name || u.phone, 'var(--accent)') + '<div><b>' + esc(u.name || '未填称呼') + ' ' + memberBadge(m) + '</b><small>' + esc(maskPhone(u.phone)) + (m ? ' · ' + esc(m.name) + ' · ' + (c.member.role === 'owner' ? '店长' : '店员') : ' · 未绑定门店') + '</small></div></div>';
-    if (m) h += '<div class="me-district rv"><span class="mono">所属商圈</span><span class="list">' + (esc(LSL.districtName((m.districts || [])[0])) || '未设置') + '</span></div>';
+    h += '<div class="me-head rv">' + ava(u.name || u.phone, 'var(--accent)') + '<div><b>' + esc(u.name || '未填称呼') + ' ' + memberBadge(m) + '</b><small>' + esc(maskPhone(u.phone)) + (m ? ' · ' + (isP(c) ? '个人账号 · ' + esc(m.code) : esc(m.name) + ' · ' + (c.member.role === 'owner' ? '店长' : '店员')) : ' · 未选择身份') + '</small></div></div>';
+    if (m) h += isP(c) ? '<div class="me-district rv"><span class="mono">身份</span><span class="list">非麓之山湖商户 · 积分记在个人账号</span></div>'
+      : '<div class="me-district rv"><span class="mono">所属商圈</span><span class="list">' + (esc(LSL.districtName((m.districts || [])[0])) || '未设置') + '</span></div>';
     if (m) {
       var annual = LSL.annual(m), lv = LSL.level(annual);
       h += '<div class="metrics rv" style="margin:0 0 20px"><div><span class="num">' + fmtNum(m.points) + '</span><div class="lbl">可用积分</div></div><div><span class="num">' + fmtNum(annual) + '</span><div class="lbl">年度贡献</div></div><div><span class="num">' + esc(lv.cur.name) + '</span><div class="lbl">年度等级</div></div></div>';
@@ -370,11 +379,11 @@
     }
     var mine = LSL.membershipsOf(u.id).filter(function (x) { return x.status === 'active'; });
     h += '<div class="menu rv">';
-    if (m) h += '<button class="menu-item" data-push="data">我的数据</button><button class="menu-item" data-push="ledger">积分明细</button><button class="menu-item" data-push="claims">我的申报</button><button class="menu-item" data-push="orders">我的兑换</button><button class="menu-item" data-push="members">门店成员' + (c.member.role === 'owner' ? ' <small class="r">店长可查看绑定码</small>' : '') + '</button>';
-    h += '<button class="menu-item" data-push="friends">我的商友</button>' + (m && m.memberType ? '' : '<button class="menu-item" data-push="join">加入联合会</button>');
+    if (m) h += '<button class="menu-item" data-push="data">我的数据</button><button class="menu-item" data-push="ledger">积分明细</button><button class="menu-item" data-push="claims">我的申报</button><button class="menu-item" data-push="orders">我的兑换</button>' + (isP(c) ? '' : '<button class="menu-item" data-push="members">门店成员' + (c.member.role === 'owner' ? ' <small class="r">店长可查看绑定码</small>' : '') + '</button>');
+    h += '<button class="menu-item" data-push="friends">我的商友</button>' + (m && m.memberType || isP(c) ? '' : '<button class="menu-item" data-push="join">加入联合会</button>');
     h += '</div><div class="menu rv" style="margin-top:16px">';
-    if (mine.length > 1) h += '<button class="menu-item" data-switch>切换门店 <small class="r">已绑定 ' + mine.length + ' 家</small></button>';
-    h += '<button class="menu-item" data-push="bind">绑定' + (m ? '其他' : '') + '门店</button><button class="menu-item" data-rename>修改称呼</button><button class="menu-item" data-push="about">关于商联 · 联系工作人员</button></div>';
+    if (mine.length > 1) h += '<button class="menu-item" data-switch>切换账号 <small class="r">门店 / 个人共 ' + mine.length + ' 个</small></button>';
+    h += '<button class="menu-item" data-push="bind">绑定' + (m && !isP(c) ? '其他' : '') + '门店</button>' + (mine.some(function (x) { return LSL.isPerson(LSL.find('merchants', x.merchantId)); }) || !m ? '' : '<button class="menu-item" data-personal>开通个人账号 <small class="r">非麓之山湖商户身份</small></button>') + '<button class="menu-item" data-rename>修改称呼</button><button class="menu-item" data-push="about">关于商联 · 联系工作人员</button></div>';
     h += '<button class="btn ghost block rv" style="margin-top:20px" data-logout>退出登录</button>';
     h += '<p class="mono" style="text-align:center;margin-top:12px;letter-spacing:.06em">登录状态 30 天有效，每次打开自动续期</p>';
     return h + footer();
@@ -383,7 +392,7 @@
   function viewData(c) {
     if (!c || !c.merchant) return needStoreHTML();
     var m = c.merchant, db = LSL.db(), annual = LSL.annual(m), lv = LSL.level(annual);
-    var rank = db.merchants.slice().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); }).map(function (x) { return x.id; }).indexOf(m.id) + 1;
+    var rank = db.merchants.filter(function (x) { return LSL.isPerson(x) === LSL.isPerson(m); }).sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); }).map(function (x) { return x.id; }).indexOf(m.id) + 1;
     var claims = db.claims.filter(function (x) { return x.merchantId === m.id && x.status === 'approved'; }).length;
     var signs = db.ledger.filter(function (x) { return x.merchantId === m.id && x.type === 'earn' && /^商学院到场/.test(x.title); }).length;
     var orders = db.orders.filter(function (x) { return x.merchantId === m.id; }).length;
@@ -460,7 +469,7 @@
     h += '<p class="mono" style="letter-spacing:.06em;margin-top:14px">移除后该成员立即无法查看本店积分</p>';
     return h;
   }
-  function needStoreHTML() { return '<div class="empty">请先登录并绑定门店</div>'; }
+  function needStoreHTML() { return '<div class="empty">请先登录，并绑定门店或开通个人账号</div>'; }
 
   /* ---------- 关于商联：联系入口前置 + 工作人员 ---------- */
   function viewAbout() {
@@ -514,11 +523,12 @@
     }
     if (!state.bindPick) {
       h += '<label class="field"><input id="bindSearch" placeholder="搜索门店名称 / 铺位号" /></label>';
-      h += '<div class="bind-list" id="bindList">' + db.merchants.filter(function (m) { return m.status === 'active'; }).map(function (m) {
+      h += '<div class="bind-list" id="bindList">' + LSL.stores().filter(function (m) { return m.status === 'active'; }).map(function (m) {
         var bound = LSL.memberOk(u.id, m.id);
         return '<button class="card bind-item" data-pick="' + m.id + '" data-q="' + esc(m.name + ' ' + (m.unit || '') + ' ' + m.category) + '"' + (bound ? ' disabled style="opacity:.5"' : '') + '><span><b>' + esc(m.name) + '</b><small>' + esc(m.category) + ' · ' + esc(m.unit || m.code) + '</small></span><span class="mono">' + (bound ? '已绑定' : '选择 ›') + '</span></button>';
       }).join('') + '</div>';
       h += '<button class="btn ghost block" data-bind-mode="apply">门店不在列表？申请入驻</button>';
+      h += '<button class="btn ghost block" style="margin-top:10px" data-personal>非麓之山湖商户？开通个人账号</button>';
       return h;
     }
     var pm = LSL.find('merchants', state.bindPick);
@@ -747,10 +757,12 @@
   $tabbar.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) go(b.getAttribute('data-tab')); });
   $back.addEventListener('click', back);
   $page.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-banner],[data-csec],[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-lead-again]');
+    var t = e.target.closest('[data-banner],[data-csec],[data-tcat],[data-personal],[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-lead-again]');
     if (!t || !$page.contains(t)) return;
     var d = t.dataset;
     if (d.banner) return openBanner(d.banner);
+    if (d.tcat !== undefined) { state.tcat = d.tcat; var ty = $page.scrollTop; render({ quiet: true }); $page.scrollTop = ty; return; }
+    if (d.personal !== undefined) return openPersonal();
     if (d.csec !== undefined) { state.contribSec = d.csec; var y = $page.scrollTop; render({ quiet: true }); $page.scrollTop = y; return; }
     if (d.go) { if (d.scope) state.scope = d.scope; return goFrom(d.go); }
     if (d.push) { if (d.push === 'join') state.leadDone = false; return d.push === 'bind' ? (state.bindPick = '', state.bindMode = 'code', need0(function () { push('bind'); })) : push(d.push); }
@@ -779,11 +791,24 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(ok, function () { toast(s); });
     else toast(s);
   }
+  // 选择「非麓之山湖商户」：开通个人账号
+  function openPersonal() {
+    var c = LSL.current(); if (!c) return openLogin(openPersonal);
+    sheet('开通个人账号', '<p style="font-size:13px;line-height:1.8">适用于<b>不是麓之山湖商户</b>的个人用户（居民、访客等）。</p><ul class="terms" style="margin:10px 0 16px;padding-left:18px;line-height:1.9">' +
+      '<li>积分记在你的个人账号下，与门店积分分开</li><li>可参加面向非商户、以及两类均可参加的活动</li><li>可兑换面向个人的权益</li><li>之后成为商户，仍可再绑定门店，两个账号可切换</li></ul>' +
+      '<button class="btn block" data-ok>确认开通</button>', function (el, close) {
+      el.querySelector('[data-ok]').addEventListener('click', function () {
+        var r = LSL.createPersonal(); close();
+        if (!r.ok) return toast(r.msg);
+        toast(r.existed ? '已切换到个人账号' : '个人账号已开通'); go('home');
+      });
+    });
+  }
   function openSwitch() {
     var c = LSL.current();
     var list = LSL.membershipsOf(c.user.id).filter(function (x) { return x.status === 'active'; });
-    sheet('切换门店', '<div class="bind-list">' + list.map(function (mb) { var m = LSL.find('merchants', mb.merchantId); return '<button class="card bind-item' + (m.id === c.merchant.id ? ' on' : '') + '" data-sw="' + m.id + '"><span><b>' + esc(m.name) + '</b><small>' + (mb.role === 'owner' ? '店长' : '店员') + '</small></span><span class="num">' + fmtNum(m.points) + '</span></button>'; }).join('') + '</div>', function (el, close) {
-      el.addEventListener('click', function (e) { var b = e.target.closest('[data-sw]'); if (!b) return; LSL.switchMerchant(b.dataset.sw); close(); toast('已切换门店'); go('home'); });
+    sheet('切换账号', '<div class="bind-list">' + list.map(function (mb) { var m = LSL.find('merchants', mb.merchantId); return '<button class="card bind-item' + (c.merchant && m.id === c.merchant.id ? ' on' : '') + '" data-sw="' + m.id + '"><span><b>' + esc(m.name) + '</b><small>' + (LSL.isPerson(m) ? '个人账号' : mb.role === 'owner' ? '店长' : '店员') + '</small></span><span class="num">' + fmtNum(m.points) + '</span></button>'; }).join('') + '</div>', function (el, close) {
+      el.addEventListener('click', function (e) { var b = e.target.closest('[data-sw]'); if (!b) return; LSL.switchMerchant(b.dataset.sw); close(); toast('已切换'); go('home'); });
     });
   }
 

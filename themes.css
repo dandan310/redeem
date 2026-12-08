@@ -270,3 +270,12 @@ button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 .card.rotation .rt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .card.rotation.now { border-left: 3px solid #111; }
 .card.rotation .staff-row { padding: 0; border: 0; }
+
+/* 活动分类 / 参与对象 */
+.chip.cat { background: #111; color: #f0f1ee; border-color: #111; }
+.chip.aud { background: transparent; border: 1px dashed currentColor; }
+.chip.aud.merchant { color: #6c4fb3; }
+.chip.aud.person { color: #1f8a70; }
+.cat-filter { margin: 4px 0 8px; }
+.aud-tip { letter-spacing: .06em; margin: 0 0 12px; font-size: 10.5px; }
+.mall-card .cover .chip.aud { font-size: 10px; background: rgba(255, 255, 255, .85); }

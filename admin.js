@@ -5,7 +5,7 @@
   var $root = document.getElementById('root');
   var $side, $main;
   var cur = (location.hash || '#review').slice(1);
-  var tabs = { content: 'stats', leads: 'all' };
+  var tabs = { content: 'stats', leads: 'all', merchants: 'store' };
 
   var MENU = [
     { grp: '业务' },
@@ -35,7 +35,7 @@
   function fmtDate(ts) { if (!ts) return '—'; var d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function fmtNum(n) { return Number(n || 0).toLocaleString('en-US'); }
   function chip(sec) { var s = LSL.section(sec); return s ? '<span class="chip ' + s.key + '">' + s.name + '</span>' : '<span class="chip plain">—</span>'; }
-  function mName(id) { var m = LSL.find('merchants', id); return m ? m.name : '（已删除）'; }
+  function mName(id) { var m = LSL.find('merchants', id); return m ? m.name + (LSL.isPerson(m) ? '（个人）' : '') : '（已删除）'; }
   function uPhone(id) { var u = LSL.find('users', id); return u ? u.phone : '—'; }
   function dNames(ids) { return (ids || []).map(function (id) { return LSL.districtName(id); }).filter(Boolean).join(' · '); }
   function dCell(ids) { return ids && ids.length ? esc(dNames(ids)) : '<span class="chip plain">全域</span>'; }
@@ -82,6 +82,7 @@
       return '<label><input type="checkbox" name="' + name + '" value="' + esc(o.v) + '"' + (vals.indexOf(o.v) >= 0 ? ' checked' : '') + ' /> ' + esc(o.t) + '</label>';
     }).join('') + '</div>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
   }
+  function audOpts() { return Object.keys(LSL.AUDIENCES).map(function (k) { return { v: k, t: LSL.AUDIENCES[k] }; }); }
   function distOpts() { return LSL.db().districts.map(function (d) { return { v: d.id, t: d.name + (d.active ? '' : '（停用）') }; }); }
   function upload(label, name, val, wide) {
     return '<label class="field"><span>' + label + '</span><label class="upload" data-upload="' + name + '" data-wide="' + (wide === 'long' ? 'long' : wide ? 1 : 0) + '"><input type="file" accept="image/*" hidden /><input type="hidden" name="' + name + '" value="' + esc(val || '') + '" /><span>' + (val ? '<img src="' + val + '" alt="" />点击更换' : '＋ 点击上传图片') + '</span></label></label>';
@@ -229,8 +230,9 @@
 
   /* ---------- 商户管理 ---------- */
   function vMerchants() {
-    var db = LSL.db(), list = db.merchants.slice().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); });
-    var h = head('商户管理', list.length + ' 家商户');
+    var db = LSL.db(), list = LSL.stores().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); }), persons = LSL.persons();
+    var h = head('商户管理', list.length + ' 家商户 · ' + persons.length + ' 位个人用户') + tabBar('merchants', [['store', '门店 ' + list.length], ['person', '非商户个人用户 ' + persons.length]]);
+    if (tabs.merchants === 'person') return h + vPersons(persons);
     h += '<div class="a-sub">全部商户档案 <button class="btn sm" data-add-merchant>＋ 新增商户</button></div>';
     h += '<table class="tbl rv"><tr><th>编号</th><th>门店</th><th>所属商圈</th><th>会员</th><th>成员</th><th>绑定码</th><th>可用积分</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>等级</th><th>操作</th></tr>' + list.map(function (m) {
       var a = LSL.annual(m), lv = LSL.level(a), cnt = db.members.filter(function (x) { return x.merchantId === m.id && x.status === 'active'; }).length;
@@ -240,6 +242,18 @@
     }).join('') + '</table>';
     h += '<p class="mono" style="margin-top:12px;letter-spacing:.08em">年度贡献值 = 三大板块分项之和 · 等级按 200 / 500 / 1000 / 2000 分档 · 店员输入绑定码即可绑定门店</p>';
     return h;
+  }
+  // 非麓之山湖商户的个人账号：积分记在个人名下
+  function vPersons(list) {
+    var db = LSL.db();
+    list = list.slice().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); });
+    var h = '<table class="tbl rv"><tr><th>编号</th><th>姓名</th><th>手机号</th><th>可用积分</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>等级</th><th>开通时间</th></tr>' + list.map(function (m) {
+      var mb = db.members.filter(function (x) { return x.merchantId === m.id; })[0], u = mb ? LSL.find('users', mb.userId) || {} : {}, a = LSL.annual(m), lv = LSL.level(a);
+      return '<tr><td class="mono">' + esc(m.code) + '</td><td><b>' + esc(m.name) + '</b></td><td>' + esc(u.phone || '—') + '</td><td class="num">' + fmtNum(m.points) + '</td>' +
+        LSL.SECTIONS.map(function (s) { return '<td class="num" style="color:' + s.color + '">' + (m.sections[s.key] || 0) + '</td>'; }).join('') +
+        '<td class="num">' + fmtNum(a) + '</td><td><span class="chip plain">Lv.' + (lv.idx + 1) + ' ' + lv.cur.name + '</span></td><td><small>' + fmtDate(m.createdAt) + '</small></td></tr>';
+    }).join('') + '</table>' + (list.length ? '' : '<div class="empty">暂无个人用户</div>');
+    return h + '<p class="mono" style="margin-top:12px;letter-spacing:.08em">用户注册时选择「非麓之山湖商户」即开通个人账号 · 只能参加面向非商户或两类均可的活动、兑换对应权益</p>';
   }
   function openMembers(mid) {
     var db = LSL.db(), m = LSL.find('merchants', mid);
@@ -266,8 +280,8 @@
     var db = LSL.db();
     var h = head('本月活动', db.tasks.filter(function (t) { return t.active; }).length + ' 项开放中');
     h += '<div class="a-sub">活动按商圈建立 <button class="btn sm" data-task-edit="">＋ 新建活动</button></div>';
-    h += '<table class="tbl rv"><tr><th>活动</th><th>所属商圈</th><th>所属板块</th><th>报名 / 参与 / 完成</th><th>积分值</th><th>核验方式</th><th>状态</th><th>操作</th></tr>' + db.tasks.map(function (t) {
-      return '<tr><td><b>' + esc(t.title) + '</b><br><small>' + esc(t.desc) + '</small></td><td>' + dCell(t.districts) + '</td><td>' + chip(t.section) + '<br><small>' + esc(t.form) + '</small></td><td><small>报名：' + esc(t.signup || '—') + '<br>参与：' + esc(t.join || '—') + '<br>完成：' + esc(t.finish || '—') + '</small></td><td><span class="num">' + t.points + '</span><br><small>' + esc(t.pointsText) + '</small></td><td><small>' + esc(t.verify) + '</small></td>' +
+    h += '<table class="tbl rv"><tr><th>活动</th><th>分类 / 参与对象</th><th>所属商圈</th><th>所属板块</th><th>报名 / 参与 / 完成</th><th>积分值</th><th>核验方式</th><th>状态</th><th>操作</th></tr>' + db.tasks.map(function (t) {
+      return '<tr><td><b>' + esc(t.title) + '</b><br><small>' + esc(t.desc) + '</small></td><td>' + esc(t.cat || '—') + '<br><small>' + esc(LSL.AUDIENCES[t.audience || 'all']) + '</small></td><td>' + dCell(t.districts) + '</td><td>' + chip(t.section) + '<br><small>' + esc(t.form) + '</small></td><td><small>报名：' + esc(t.signup || '—') + '<br>参与：' + esc(t.join || '—') + '<br>完成：' + esc(t.finish || '—') + '</small></td><td><span class="num">' + t.points + '</span><br><small>' + esc(t.pointsText) + '</small></td><td><small>' + esc(t.verify) + '</small></td>' +
         '<td><span class="status ' + (t.active ? 'active' : 'off') + '">' + (t.active ? '开放' : '停用') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm green" data-task-edit="' + t.id + '">编辑</button><button class="btn sm ghost" data-toggle="tasks:' + t.id + '">' + (t.active ? '停用' : '开放') + '</button><button class="btn sm ghost" data-del="tasks:' + t.id + '">删除</button></div></td></tr>';
     }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">不选商圈 = 全域活动 · 商户端优先显示用户所在商圈的活动 · 报名不计分，完成并核验后发放</p>';
@@ -277,8 +291,8 @@
     var db = LSL.db();
     var h = head('权益兑换', db.rewards.filter(function (r) { return r.active; }).length + ' 项上架中');
     h += '<div class="a-sub">权益列表 <button class="btn sm" data-reward-edit="">＋ 新增权益</button></div>';
-    h += '<table class="tbl rv"><tr><th>权益</th><th>分类</th><th>兑换条件 / 有效期</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
-      return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '</td><td><small>' + esc(r.cond || '—') + '<br>' + esc(r.valid || '—') + '</small></td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
+    h += '<table class="tbl rv"><tr><th>权益</th><th>分类 / 兑换对象</th><th>兑换条件 / 有效期</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
+      return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '<br><small>' + esc(LSL.AUDIENCES[r.audience || 'all']) + '</small></td><td><small>' + esc(r.cond || '—') + '<br>' + esc(r.valid || '—') + '</small></td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
         '<td><span class="status ' + (r.active ? 'active' : 'off') + '">' + (r.active ? '上架' : '下架') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm green" data-reward-edit="' + r.id + '">编辑</button><button class="btn sm ghost" data-toggle="rewards:' + r.id + '">' + (r.active ? '下架' : '上架') + '</button><button class="btn sm ghost" data-del="rewards:' + r.id + '">删除</button></div></td></tr>';
     }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">只上架能实际交付的权益，并写清库存、兑换条件和有效期</p>';
@@ -316,7 +330,7 @@
   }
   function openAward(cid) {
     var c = LSL.db().academy.courses.filter(function (x) { return x.id === cid; })[0], aw = c.awarded || [];
-    var list = LSL.db().merchants.filter(function (m) { return m.status === 'active'; });
+    var list = LSL.stores().filter(function (m) { return m.status === 'active'; });
     modal(c.title + ' · 按到场名单发分', '<p class="muted" style="font-size:12px;margin-bottom:12px">' + fmtDate(c.start) + ' · ' + esc(c.place) + ' · 每家门店 +' + c.points + ' 商圈共生值。已发过的门店不能重复勾选。</p>' +
       '<div class="checks col">' + list.map(function (m) {
         var done = aw.indexOf(m.id) >= 0;
@@ -479,11 +493,11 @@
     var total = LSL.SECTIONS.reduce(function (t, s) { return t + bySec[s.key]; }, 0) || 1;
     var h = head('数据统计', '截至 ' + fmtDate(Date.now()));
     h += '<div class="a-grid c4 tilt">' + kpi('累计发放', fmtNum(issued), '+', 'POINTS ISSUED') + kpi('累计消耗', fmtNum(spent), '-', 'POINTS SPENT') + kpi('申报通过率', rate, '%', 'APPROVAL RATE') + kpi('入驻商户', db.merchants.length, '家', 'MERCHANTS') + '</div>';
-    h += '<div class="a-grid c4 tilt" style="margin-top:20px">' + kpi('注册用户', db.users.length, '人', 'USERS') + kpi('联合会会员', db.merchants.filter(function (m) { return m.memberType; }).length, '家', 'MEMBERS') + kpi('公益已筹', fmtNum(LSL.statValue({ mode: 'auto', metric: 'donation' })), '元', 'GIVING') + kpi('兑换订单', db.orders.length, '单', 'ORDERS') + '</div>';
+    h += '<div class="a-grid c4 tilt" style="margin-top:20px">' + kpi('注册用户', db.users.length, '人', 'USERS') + kpi('联合会会员', db.merchants.filter(function (m) { return m.memberType; }).length, '家', 'MEMBERS') + kpi('公益已筹', fmtNum(LSL.statValue({ mode: 'auto', metric: 'donation' })), '元', 'GIVING') + kpi('非商户个人用户', LSL.persons().length, '人', 'PERSONS') + '</div>';
     h += '<div class="a-sub">三大板块贡献分布</div><div class="card dist rv">' + LSL.SECTIONS.map(function (s) {
       return '<div class="dist-row"><b>' + s.name + '</b><div class="bar rv"><i class="' + s.key + '" style="--w:' + (bySec[s.key] / total * 100) + '%"></i></div><span>' + fxNum('num', bySec[s.key], 'dist-' + s.key + '-' + bySec[s.key], FX_SEC[s.key]) + '</span></div>';
     }).join('') + '</div>';
-    var rank = db.merchants.slice().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); });
+    var rank = LSL.stores().sort(function (a, b) { return LSL.annual(b) - LSL.annual(a); });
     h += '<div class="a-sub">商户贡献排行</div><table class="tbl rv"><tr><th>#</th><th>门店</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>等级</th></tr>' + rank.map(function (m, k) {
       var a = LSL.annual(m);
       return '<tr><td class="num' + (k < 3 ? ' orange' : '') + '">' + pad(k + 1) + '</td><td><b>' + esc(m.name) + '</b></td>' + LSL.SECTIONS.map(function (s) { return '<td class="num">' + (m.sections[s.key] || 0) + '</td>'; }).join('') + '<td class="num">' + a + '</td><td>' + LSL.level(a).cur.name + '</td></tr>';
@@ -533,27 +547,29 @@
 
   /* ---------- 编辑弹窗 ---------- */
   function editTask(id) {
-    var t = id ? LSL.find('tasks', id) : { section: 'synergy', form: '线上参与', districts: [], points: 20, pointsText: '', verify: '', desc: '', title: '', signup: '', join: '', finish: '', active: true };
+    var t = id ? LSL.find('tasks', id) : { cat: LSL.TASK_CATS[0], audience: 'all', section: 'synergy', form: '线上参与', districts: [], points: 20, pointsText: '', verify: '', desc: '', title: '', signup: '', join: '', finish: '', active: true };
     modal(id ? '编辑活动' : '新建活动',
-      field('标题', 'title', t.title, 'text', 'required') + checks('所属商圈（不选 = 全域活动）', 'districts', distOpts(), t.districts) +
+      field('标题', 'title', t.title, 'text', 'required') +
+      '<div class="row">' + select('活动分类', 'cat', LSL.TASK_CATS, t.cat || LSL.TASK_CATS[0]) + select('参与对象', 'audience', audOpts(), t.audience || 'all') + '</div>' +
+      checks('所属商圈（不选 = 全域活动）', 'districts', distOpts(), t.districts) +
       '<div class="row">' + select('所属板块', 'section', secOpts, t.section) + select('参与形式', 'form', LSL.FORMS, t.form) + '</div>' +
       field('报名要求', 'signup', t.signup, 'text', 'placeholder="如：联系活动运营报名 / 无需报名"') + field('参与要求', 'join', t.join, 'text', 'placeholder="时间、地点、要做什么"') + field('完成要求（计分条件）', 'finish', t.finish, 'text', 'placeholder="如：完成整场并签到后计分"') +
       '<div class="row">' + field('积分值（审核默认发放）', 'points', t.points, 'number', 'min="0" required') + field('积分说明（展示）', 'pointsText', t.pointsText, 'text', 'placeholder="如 20 分 / 份"') + '</div>' +
       field('核验方式', 'verify', t.verify) + area('说明', 'desc', t.desc) + select('状态', 'active', [{ v: '1', t: '开放' }, { v: '0', t: '停用' }], t.active ? '1' : '0'),
       function (fd) {
         var pts = Number(fd.get('points')) || 0;
-        LSL.upsert('tasks', { id: id || undefined, title: fd.get('title'), districts: fd.getAll('districts'), section: fd.get('section'), form: fd.get('form'), signup: fd.get('signup'), join: fd.get('join'), finish: fd.get('finish'), points: pts, pointsText: fd.get('pointsText') || pts + ' 分', verify: fd.get('verify'), desc: fd.get('desc'), active: fd.get('active') === '1' });
+        LSL.upsert('tasks', { id: id || undefined, title: fd.get('title'), cat: fd.get('cat'), audience: fd.get('audience'), districts: fd.getAll('districts'), section: fd.get('section'), form: fd.get('form'), signup: fd.get('signup'), join: fd.get('join'), finish: fd.get('finish'), points: pts, pointsText: fd.get('pointsText') || pts + ' 分', verify: fd.get('verify'), desc: fd.get('desc'), active: fd.get('active') === '1' });
         LSL.log((id ? '编辑' : '新建') + '活动：' + fd.get('title')); toast('已保存');
       });
   }
   function editReward(id) {
-    var r = id ? LSL.find('rewards', id) : { name: '', desc: '', cost: 100, stock: 5, category: LSL.REWARD_CATS[0], cond: '', valid: '', active: true };
+    var r = id ? LSL.find('rewards', id) : { audience: 'all', name: '', desc: '', cost: 100, stock: 5, category: LSL.REWARD_CATS[0], cond: '', valid: '', active: true };
     modal(id ? '编辑权益' : '新增权益', field('名称', 'name', r.name, 'text', 'required') + field('说明', 'desc', r.desc) +
       '<div class="row">' + field('所需积分', 'cost', r.cost, 'number', 'min="1" required') + field('库存', 'stock', r.stock, 'number', 'min="0" required') + '</div>' +
       '<div class="row">' + field('兑换条件', 'cond', r.cond, 'text', 'placeholder="如：每店每季度限兑 2 次"') + field('有效期', 'valid', r.valid, 'text', 'placeholder="如：兑换后 60 天内使用"') + '</div>' +
-      '<div class="row">' + select('分类', 'category', LSL.REWARD_CATS, r.category) + select('状态', 'active', [{ v: '1', t: '上架' }, { v: '0', t: '下架' }], r.active ? '1' : '0') + '</div>',
+      '<div class="row">' + select('分类', 'category', LSL.REWARD_CATS, r.category) + select('兑换对象', 'audience', audOpts(), r.audience || 'all') + select('状态', 'active', [{ v: '1', t: '上架' }, { v: '0', t: '下架' }], r.active ? '1' : '0') + '</div>',
       function (fd) {
-        LSL.upsert('rewards', { id: id || undefined, name: fd.get('name'), desc: fd.get('desc'), cost: Number(fd.get('cost')), stock: Number(fd.get('stock')), cond: fd.get('cond'), valid: fd.get('valid'), category: fd.get('category'), active: fd.get('active') === '1' });
+        LSL.upsert('rewards', { id: id || undefined, name: fd.get('name'), desc: fd.get('desc'), cost: Number(fd.get('cost')), stock: Number(fd.get('stock')), cond: fd.get('cond'), valid: fd.get('valid'), category: fd.get('category'), audience: fd.get('audience'), active: fd.get('active') === '1' });
         LSL.log((id ? '编辑' : '新增') + '权益：' + fd.get('name')); toast('已保存');
       });
   }
@@ -609,7 +625,7 @@
   function editRotation(id) {
     if (!LSL.db().content.rotation) LSL.db().content.rotation = [];
     var r = id ? LSL.db().content.rotation.filter(function (x) { return x.id === id; })[0] : { merchantId: '', name: '', period: '', intro: '', active: true };
-    var mopts = [{ v: '', t: '不关联（手动填写名称）' }].concat(LSL.db().merchants.map(function (m) { return { v: m.id, t: m.name + ' · ' + m.code }; }));
+    var mopts = [{ v: '', t: '不关联（手动填写名称）' }].concat(LSL.stores().map(function (m) { return { v: m.id, t: m.name + ' · ' + m.code }; }));
     modal(id ? '编辑轮值商户' : '新增轮值商户', select('轮值商户', 'merchantId', mopts, r.merchantId) + field('显示名称（不填则用商户名称）', 'name', r.name) +
       field('轮值期', 'period', r.period, 'text', 'required placeholder="如 2026 年 12 月"') + area('介绍', 'intro', r.intro),
       function (fd) {
