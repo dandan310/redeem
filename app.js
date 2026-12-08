@@ -59,7 +59,7 @@
   /* ---------- 路由 ---------- */
   var TITLES = { home: '麓商联积分', tasks: '本月可参与', mall: '积分兑换', me: '我的',
     about: '关于商联', data: '我的数据', ledger: '积分明细', claims: '我的申报', orders: '我的兑换',
-    members: '门店成员', bind: '绑定门店', contrib: '年度贡献值', join: '加入联合会', charity: '公益参与', charityItem: '公益项目', rules: '积分规则', friends: '我的商友' };
+    members: '门店成员', bind: '绑定门店', contrib: '年度贡献值', memberDetail: '会员权益', join: '加入联合会', charity: '公益参与', charityItem: '公益项目', rules: '积分规则', friends: '我的商友' };
   function view() { return state.stack.length ? state.stack[state.stack.length - 1] : state.tab; }
   // 导航：state.ys 记录二级页面栈下面每一层的滚动位置；state.from 记录从页面内跳到另一个 tab 前的位置，用于返回
   function go(tab) { state.tab = tab; state.stack = []; state.ys = []; state.from = null; render(); $page.scrollTop = 0; }
@@ -141,7 +141,7 @@
   function memberCompare(c) {
     var j = LSL.db().content.join, m = c && c.merchant;
     var h = '<div class="member-cmp rv"><div class="col"><div class="mono">非会员</div><ul>' + j.nonMember.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
-    h += '<div class="col on"><div class="mono">联合会会员 · 麓伴 / 麓友</div><ul>' + j.member.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
+    h += '<div class="col on"><div class="mono">联合会会员 · 麓商友 / 麓商同行</div><ul>' + j.member.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><button class="member-more" data-push="memberDetail">会员详细 →</button></div></div>';
     h += m && m.memberType ? '<p class="member-note rv">本店已是 ' + memberBadge(m) + '</p>' : '<button class="btn block rv member-go" data-push="join">成为联合会成员</button>';
     return h;
   }
@@ -256,6 +256,12 @@
     h += memberCompare(c).replace(/<button class="btn block rv member-go"[^>]*>[^<]*<\/button>/, '');
     h += '<section class="block">' + secHead(1, 1, '申请加入', 'CONTACT') + leadBox(c) + '</section>';
     return h + footer();
+  }
+  // 会员详细：会员权益长图（img 直出，可长按保存）
+  function viewMemberDetail() {
+    var j = LSL.db().content.join;
+    var h = j.detailImage ? '<div class="member-detail rv"><img src="' + esc(j.detailImage) + '" alt="麓商联会员权益" /></div>' : '<div class="empty">会员权益详情待发布</div>';
+    return h + '<button class="btn block" style="margin-top:14px" data-push="join">申请加入联合会</button>';
   }
   function leadBox(c) {
     if (state.leadDone) return '<div class="lead-box rv"><div class="lead-done"><div class="num">THANKS!</div><h3>申请已提交</h3><p class="mono" style="margin-top:8px">工作人员审核后会联系你</p><button class="btn" style="margin-top:16px" data-lead-again>再提交一条</button></div></div>';
@@ -461,17 +467,26 @@
     var db = LSL.db(), ab = db.content.about, staff = visibleStaff();
     var topic = db.content.topics.filter(function (t) { return t.id === state.topic; })[0] || db.content.topics[0];
     var h = '<div class="mono" style="margin-bottom:6px">ABOUT · 麓商联</div><h2 class="sec-title"><span class="marker">关于商联</span></h2>';
-    h += '<section class="block" style="margin-top:6px">' + secHead(1, 3, '遇到问题找谁', 'HELP');
+    h += '<section class="block" style="margin-top:6px">' + secHead(1, 4, '遇到问题找谁', 'HELP');
     h += '<div class="topics rv">' + db.content.topics.map(function (t) { return '<button data-topic="' + t.id + '" class="' + (topic && t.id === topic.id ? 'on' : '') + '">' + esc(t.name) + '</button>'; }).join('') + '</div>';
     var s = topic && staffOf(topic.staffId);
     if (s) h += '<div class="card contact rv"><div class="staff-row">' + ava(s.name, s.color, s.photo) + '<div class="info"><b>' + esc(s.name) + '</b><span class="t">' + esc(s.title) + '</span><p>负责：' + esc(s.duties) + '</p></div></div>' +
       (s.wechat ? '<span class="tel">微信 ' + esc(s.wechat) + '</span>' : '') + '<div class="acts"><button class="btn sm green" data-copy="' + esc(s.wechat) + '">复制微信号</button></div></div>';
     h += '</section>';
-    h += '<section class="block">' + secHead(2, 3, '工作人员', staff.length + ' 位');
+    var rot = (db.content.rotation || []).filter(function (r) { return r.active; });
+    if (rot.length) {
+      h += '<section class="block">' + secHead(2, 4, '轮值商户', 'ROTATION');
+      h += '<div class="task-list">' + rot.map(function (r, i) {
+        var m = r.merchantId ? LSL.find('merchants', r.merchantId) : null, name = r.name || (m ? m.name : '');
+        return '<div class="card rotation rv' + (i ? '' : ' now') + '"><div class="rt-top"><span class="chip ' + (i ? 'plain' : 'member') + '">' + (i ? '下期' : '本期轮值') + '</span><span class="mono">' + esc(r.period) + '</span></div>' +
+          '<div class="staff-row">' + ava(name, ['#c39bd3', '#8fd1c1', '#9fb8e6', '#e8a7c8'][i % 4]) + '<div class="info"><b>' + esc(name) + '</b>' + (m ? '<span class="t">' + esc(m.category) + (m.unit ? ' · ' + esc(m.unit) : '') + '</span>' : '') + '<p>' + esc(r.intro) + '</p></div></div></div>';
+      }).join('') + '</div></section>';
+    }
+    h += '<section class="block">' + secHead(3, 4, '工作人员', staff.length + ' 位');
     h += '<div class="task-list">' + staff.map(function (x) {
       return '<div class="card staff-row rv">' + ava(x.name, x.color, x.photo) + '<div class="info"><b>' + esc(x.name) + '</b><span class="t">' + esc(x.title) + '</span><p>' + esc(x.duties) + '</p></div>' + (x.wechat ? '<div class="acts"><button class="btn sm green" data-copy="' + esc(x.wechat) + '">复制微信</button></div>' : '') + '</div>';
     }).join('') + '</div></section>';
-    h += '<section class="block">' + secHead(3, 3, '麓商联', 'ABOUT') + '<div class="card rv"><p style="font-size:14px;line-height:1.75">' + esc(ab.intro) + '</p><p class="heavy" style="margin-top:12px;font-size:16px">' + esc(ab.mission) + '</p></div>';
+    h += '<section class="block">' + secHead(4, 4, '麓商联', 'ABOUT') + '<div class="card rv"><p style="font-size:14px;line-height:1.75">' + esc(ab.intro) + '</p><p class="heavy" style="margin-top:12px;font-size:16px">' + esc(ab.mission) + '</p></div>';
     h += '<button class="btn block rv" style="margin-top:16px" data-push="join">了解麓客商业与机构联合会</button></section>';
     return h + footer();
   }
@@ -520,7 +535,7 @@
 
   var VIEWS = { home: viewHome, tasks: viewTasks, mall: viewMall, me: viewMe, about: viewAbout, data: viewData,
     ledger: viewLedger, claims: viewClaims, orders: viewOrders, members: viewMembers, bind: viewBind,
-    join: viewJoin, charity: viewCharity, charityItem: viewCharityItem, rules: viewRules, friends: viewFriends, contrib: viewContrib };
+    join: viewJoin, charity: viewCharity, charityItem: viewCharityItem, rules: viewRules, friends: viewFriends, contrib: viewContrib, memberDetail: viewMemberDetail };
 
   /* ---------- 轮播 ---------- */
   function setupCarousel() {

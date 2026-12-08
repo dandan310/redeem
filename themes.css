@@ -259,3 +259,14 @@ button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 .points-card .lvbar .contrib-go { background: none; border: 0; padding: 4px 0; font: inherit; color: #111; letter-spacing: .06em; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .points-card .lvbar .contrib-go b { font-weight: 700; }
 .points-card .lvbar .mono { align-items: center; }
+
+/* 会员与非会员：会员一栏底部「会员详细 →」 */
+.member-cmp .col .member-more { display: inline-block; margin-top: 10px; padding: 0; background: none; border: 0; font: inherit; font-size: 13px; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* 会员详细：长图 */
+.member-detail { margin: -4px -18px 0; }
+.member-detail img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
+/* 关于商联 · 轮值商户 */
+.card.rotation { padding: 12px 14px; }
+.card.rotation .rt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.card.rotation.now { border-left: 3px solid #111; }
+.card.rotation .staff-row { padding: 0; border: 0; }

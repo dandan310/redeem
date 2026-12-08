@@ -333,7 +333,7 @@
   /* ---------- 内容管理 ---------- */
   function vContent() {
     var db = LSL.db(), ct = db.content;
-    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['follow', '关注二维码'], ['about', '关于商联']]);
+    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['rotation', '轮值商户'], ['follow', '关注二维码'], ['about', '关于商联']]);
     if (tabs.content === 'stats') {
       h += '<div class="a-sub">首页三项统计数据</div><form id="statsForm" class="card rv">';
       h += '<table class="tbl" style="border:0"><tr><th>名称</th><th>数据来源</th><th>自动统计项</th><th>手动数值</th><th>单位</th><th>统计口径（商户端显示）</th><th>点击跳转</th><th>当前显示</th></tr>' + ct.stats.map(function (s, i) {
@@ -355,8 +355,19 @@
     } else if (tabs.content === 'join') {
       var j = ct.join;
       h += '<form id="joinForm" class="card rv" style="max-width:760px">' + field('标题', 'title', j.title) + area('会员简介（首页圆圈入口进入后显示）', 'intro', j.intro) +
-        '<div class="row">' + area('非会员（每行一条）', 'nonMember', j.nonMember.join('\n')) + area('会员 · 麓伴 / 麓友（每行一条）', 'member', j.member.join('\n')) + '</div>' +
-        '<p class="muted" style="font-size:12px;margin:-6px 0 12px">会员与非会员的区别显示在首屏积分卡下方，以及入会页面。</p><button class="btn" type="submit">保存</button></form>';
+        '<div class="row">' + area('非会员（每行一条）', 'nonMember', j.nonMember.join('\n')) + area('会员 · 麓商友 / 麓商同行（每行一条）', 'member', j.member.join('\n')) + '</div>' +
+        upload('会员详细（会员权益长图，点「会员详细 →」查看）', 'detailImage', j.detailImage, 'long') +
+        '<p class="muted" style="font-size:12px;margin:-6px 0 12px">会员与非会员的区别显示在入会页面（首页 Banner 进入），会员一栏最下方是「会员详细 →」。</p><button class="btn" type="submit">保存</button></form>';
+    } else if (tabs.content === 'rotation') {
+      var rot = ct.rotation || [];
+      h += '<div class="a-sub">关于商联 · 轮值商户 <button class="btn sm" data-rotation-edit="">＋ 新增轮值</button></div>';
+      h += '<table class="tbl rv"><tr><th>#</th><th>轮值商户</th><th>轮值期</th><th>介绍</th><th>状态</th><th>排序</th><th>操作</th></tr>' + rot.map(function (r, i) {
+        var m = r.merchantId ? LSL.find('merchants', r.merchantId) : null;
+        return '<tr><td class="mono">' + pad(i + 1) + '</td><td><b>' + esc(r.name || (m ? m.name : '—')) + '</b>' + (m ? '<br><small>' + esc(m.code) + '</small>' : '') + '</td><td>' + esc(r.period) + '</td><td><small>' + esc(r.intro) + '</small></td>' +
+          '<td><span class="status ' + (r.active ? 'active' : 'off') + '">' + (r.active ? '展示中' : '已隐藏') + '</span></td>' +
+          '<td><div class="ops"><button class="btn sm ghost" data-move="content.rotation:' + r.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-move="content.rotation:' + r.id + ':1"' + (i < rot.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
+          '<td><div class="ops"><button class="btn sm green" data-rotation-edit="' + r.id + '">编辑</button><button class="btn sm ghost" data-toggle="content.rotation:' + r.id + '">' + (r.active ? '隐藏' : '展示') + '</button><button class="btn sm ghost" data-del="content.rotation:' + r.id + '">删除</button></div></td></tr>';
+      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户端「关于商联」显示展示中的轮值商户，排第一的标为「本期轮值」，其后为「下期」</p>';
     } else if (tabs.content === 'friends') {
       h += '<div class="a-sub">我的商友 · 所有商户看到的都一样 <button class="btn sm" data-friend-edit="">＋ 新增商友</button></div>';
       h += '<table class="tbl rv"><tr><th>#</th><th>品牌</th><th>标签</th><th>排序</th><th>操作</th></tr>' + ct.friends.map(function (f, i) {
@@ -427,7 +438,7 @@
     return h;
   }
 
-  /* ---------- 入会申请（麓伴 / 麓友） ---------- */
+  /* ---------- 入会申请（麓商友 / 麓商同行） ---------- */
   function vLeads() {
     var all = LSL.db().leads, f = tabs.leads;
     var list = all.filter(function (l) { return f === 'all' || l.status === f; });
@@ -595,6 +606,18 @@
     modal(id ? '编辑商友' : '新增商友', field('品牌名称', 'name', f.name, 'text', 'required') + field('英文标签', 'tag', f.tag, 'text', 'placeholder="如 SPONSOR / PARTNER / VENUE"'),
       function (fd) { LSL.upsert('content.friends', { id: id || undefined, name: fd.get('name'), tag: String(fd.get('tag') || '').toUpperCase() }); LSL.log((id ? '编辑' : '新增') + '商友：' + fd.get('name')); toast('已保存'); });
   }
+  function editRotation(id) {
+    if (!LSL.db().content.rotation) LSL.db().content.rotation = [];
+    var r = id ? LSL.db().content.rotation.filter(function (x) { return x.id === id; })[0] : { merchantId: '', name: '', period: '', intro: '', active: true };
+    var mopts = [{ v: '', t: '不关联（手动填写名称）' }].concat(LSL.db().merchants.map(function (m) { return { v: m.id, t: m.name + ' · ' + m.code }; }));
+    modal(id ? '编辑轮值商户' : '新增轮值商户', select('轮值商户', 'merchantId', mopts, r.merchantId) + field('显示名称（不填则用商户名称）', 'name', r.name) +
+      field('轮值期', 'period', r.period, 'text', 'required placeholder="如 2026 年 12 月"') + area('介绍', 'intro', r.intro),
+      function (fd) {
+        if (!fd.get('merchantId') && !String(fd.get('name') || '').trim()) { toast('请选择商户或填写名称'); return false; }
+        LSL.upsert('content.rotation', { id: id || undefined, merchantId: fd.get('merchantId'), name: String(fd.get('name') || '').trim(), period: fd.get('period'), intro: fd.get('intro'), active: id ? r.active : true });
+        LSL.log((id ? '编辑' : '新增') + '轮值商户'); toast('已保存');
+      });
+  }
   function editBanner(id) {
     var list = LSL.db().content.banners;
     var b = id ? list.filter(function (x) { return x.id === id; })[0] : { title: '', image: '', action: 'link', longImage: '', link: 'tasks', active: true };
@@ -680,6 +703,7 @@
     else if (d.districtEdit !== undefined) return editDistrict(d.districtEdit);
     else if (d.charityEdit !== undefined) return editCharity(d.charityEdit);
     else if (d.friendEdit !== undefined) return editFriend(d.friendEdit);
+    else if (d.rotationEdit !== undefined) return editRotation(d.rotationEdit);
     else if (d.award) return openAward(d.award);
     else if (d.members) return openMembers(d.members);
     else if (d.rebind) { if (!confirm('重置后旧绑定码失效，已绑定的成员不受影响。继续？')) return; toast('新绑定码：' + LSL.resetBindCode(d.rebind)); }
@@ -727,7 +751,7 @@
       LSL.SECTIONS.forEach(function (s) { var r = ct.rules[s.key]; r.brief = fd.get(s.key + '_brief'); r.what = fd.get(s.key + '_what'); r.rules = lines(s.key + '_rules'); r.cap = fd.get(s.key + '_cap'); r.verify = fd.get(s.key + '_verify'); });
       LSL.save(); LSL.log('更新积分规则'); toast('积分规则已保存');
     } else if (f.id === 'joinForm') {
-      var j = ct.join; j.title = fd.get('title'); j.intro = fd.get('intro'); j.nonMember = lines('nonMember'); j.member = lines('member');
+      var j = ct.join; j.title = fd.get('title'); j.intro = fd.get('intro'); j.nonMember = lines('nonMember'); j.member = lines('member'); j.detailImage = fd.get('detailImage') || '';
       LSL.save(); LSL.log('更新入会介绍'); toast('已保存');
     } else if (f.id === 'followForm') {
       var fo = ct.follow; fo.title = fd.get('title');
