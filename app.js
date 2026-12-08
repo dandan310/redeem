@@ -49,7 +49,7 @@
     if (!r.active) return '<span class="muted">已下架</span>';
     if (r.stock <= 0) return '<span class="muted">已兑完</span>';
     if (!m) return '<span class="muted">登录后查看是否可兑换</span>';
-    if (!LSL.audienceOk(r, m)) return '<span class="muted">' + esc(LSL.AUDIENCES[r.audience]) + '兑换</span>';
+    if (LSL.isPerson(m)) return '<span class="muted">个人账号暂未开放兑换</span>';
     return m.points >= r.cost ? '<span class="ok-text">积分足够，可立即兑换</span>' : '<span class="lack-text">还差 ' + (r.cost - m.points) + ' 分</span>';
   }
   function staffOf(id) { return LSL.find('staff', id); }
@@ -192,9 +192,9 @@
   }
   function viewHome(c) {
     var db = LSL.db(), m = c && c.merchant;
-    var rewards = db.rewards.filter(function (r) { return r.active && canSee(r, c); }).sort(function (a, b) { return a.cost - b.cost; });
+    var rewards = isP(c) ? [] : db.rewards.filter(function (r) { return r.active; }).sort(function (a, b) { return a.cost - b.cost; });
     var dt = districtTasks(), list = dt.local;
-    var N = 3, n = 0;
+    var N = isP(c) ? 2 : 3, n = 0;
     var h = hero(c);
 
     // 快捷入口（提前）
@@ -208,11 +208,13 @@
     h += list.length ? '<div class="task-list tilt">' + list.slice(0, 3).map(function (t, i) { return taskCard(t, i, c); }).join('') + '</div>' : '<div class="empty">本商圈本月暂无活动' + (dt.glob.length ? '，看看全域活动' : '') + '</div>';
     h += '</section>';
 
-    h += '<section class="block">' + secHead(++n, N, '本月兑换权益', '<a data-go="mall">积分商城 →</a>');
-    h += '<div class="reward-list">' + rewards.slice(0, 4).map(function (r, i) {
-      return '<div class="card rv reward ' + (i % 2 ? 't2' : 't1') + '" data-redeem="' + r.id + '"><div class="body"><h4>' + esc(r.name) + '</h4><div class="sub">剩余 ' + r.stock + ' 份 · ' + esc(r.valid || r.category) + '</div><div class="state">' + shortfall(m, r) + '</div></div>' +
-        '<div class="cost"><div class="num">' + r.cost + '</div><div class="mono">POINTS</div></div></div>';
-    }).join('') + '</div></section>';
+    if (rewards.length) {
+      h += '<section class="block">' + secHead(++n, N, '本月兑换权益', '<a data-go="mall">积分商城 →</a>');
+      h += '<div class="reward-list">' + rewards.slice(0, 4).map(function (r, i) {
+        return '<div class="card rv reward ' + (i % 2 ? 't2' : 't1') + '" data-redeem="' + r.id + '"><div class="body"><h4>' + esc(r.name) + '</h4><div class="sub">剩余 ' + r.stock + ' 份 · ' + esc(r.valid || r.category) + '</div><div class="state">' + shortfall(m, r) + '</div></div>' +
+          '<div class="cost"><div class="num">' + r.cost + '</div><div class="mono">POINTS</div></div></div>';
+      }).join('') + '</div></section>';
+    }
 
     // 统计数据（后移）
     h += '<section class="block">' + secHead(++n, N, '数据一览', 'DATA');
@@ -345,13 +347,14 @@
   /* ---------- 兑换 ---------- */
   function viewMall(c) {
     var db = LSL.db(), m = c && c.merchant;
-    var list = db.rewards.filter(function (r) { return r.active && canSee(r, c); });
+    var list = db.rewards.filter(function (r) { return r.active; });
     var h = '<div class="mono" style="margin-bottom:6px">REDEEM · 积分商城</div><h2 class="sec-title"><span class="marker">用积分换权益</span></h2>';
     h += m ? '<div class="card t1 rv" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px"><div><div class="mono">AVAILABLE</div><div class="heavy">可用积分</div></div><div class="num" style="font-size:calc(44px * var(--ns))">' + fmtNum(m.points) + '</div></div>'
       : '<div class="card t1 rv" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px"><div class="heavy">登录后查看可用积分</div><button class="btn sm" data-login>登录</button></div>';
+    if (isP(c)) h += '<p class="rule-warn rv" style="margin:-8px 0 16px">个人账号暂未开放兑换，积分会一直保留在你的账号中，开放后即可使用。</p>';
     h += '<div class="mall-grid tilt">' + list.map(function (r, i) {
       var can = m && r.stock > 0 && m.points >= r.cost;
-      return '<div class="card mall-card rv"><div class="cover"><span class="mono">' + esc(r.category) + '</span>' + audChip(r) + '<span class="num">' + no(i) + '</span></div><h4>' + esc(r.name) + '</h4><p class="sub">' + esc(r.desc) + '</p>' +
+      return '<div class="card mall-card rv"><div class="cover"><span class="mono">' + esc(r.category) + '</span><span class="num">' + no(i) + '</span></div><h4>' + esc(r.name) + '</h4><p class="sub">' + esc(r.desc) + '</p>' +
         (r.cond || r.valid ? '<p class="terms">' + (r.cond ? '条件：' + esc(r.cond) : '') + (r.cond && r.valid ? '<br>' : '') + (r.valid ? '有效期：' + esc(r.valid) : '') + '</p>' : '') +
         '<div class="cost"><span class="num">' + r.cost + '<small class="mono"> PTS</small></span><span class="mono">余 ' + r.stock + '</span></div><div style="font-size:11px;font-weight:800;margin-bottom:8px">' + shortfall(m, r) + '</div>' +
         '<button class="btn sm block' + (can ? '' : ' ghost') + '" data-redeem="' + r.id + '"' + (r.stock <= 0 ? ' disabled' : '') + '>' + (r.stock <= 0 ? '已兑完' : '立即兑换') + '</button></div>';
@@ -795,7 +798,7 @@
   function openPersonal() {
     var c = LSL.current(); if (!c) return openLogin(openPersonal);
     sheet('开通个人账号', '<p style="font-size:13px;line-height:1.8">适用于<b>不是麓之山湖商户</b>的个人用户（居民、访客等）。</p><ul class="terms" style="margin:10px 0 16px;padding-left:18px;line-height:1.9">' +
-      '<li>积分记在你的个人账号下，与门店积分分开</li><li>可参加面向非商户、以及两类均可参加的活动</li><li>可兑换面向个人的权益</li><li>之后成为商户，仍可再绑定门店，两个账号可切换</li></ul>' +
+      '<li>积分记在你的个人账号下，与门店积分分开</li><li>可参加面向非商户、以及两类均可参加的活动</li><li>积分暂不能兑换权益，会一直保留在账号中（兑换后续开放）</li><li>之后成为商户，仍可再绑定门店，两个账号可切换</li></ul>' +
       '<button class="btn block" data-ok>确认开通</button>', function (el, close) {
       el.querySelector('[data-ok]').addEventListener('click', function () {
         var r = LSL.createPersonal(); close();

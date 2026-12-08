@@ -291,8 +291,8 @@
     var db = LSL.db();
     var h = head('权益兑换', db.rewards.filter(function (r) { return r.active; }).length + ' 项上架中');
     h += '<div class="a-sub">权益列表 <button class="btn sm" data-reward-edit="">＋ 新增权益</button></div>';
-    h += '<table class="tbl rv"><tr><th>权益</th><th>分类 / 兑换对象</th><th>兑换条件 / 有效期</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
-      return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '<br><small>' + esc(LSL.AUDIENCES[r.audience || 'all']) + '</small></td><td><small>' + esc(r.cond || '—') + '<br>' + esc(r.valid || '—') + '</small></td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
+    h += '<table class="tbl rv"><tr><th>权益</th><th>分类</th><th>兑换条件 / 有效期</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
+      return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '</td><td><small>' + esc(r.cond || '—') + '<br>' + esc(r.valid || '—') + '</small></td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
         '<td><span class="status ' + (r.active ? 'active' : 'off') + '">' + (r.active ? '上架' : '下架') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm green" data-reward-edit="' + r.id + '">编辑</button><button class="btn sm ghost" data-toggle="rewards:' + r.id + '">' + (r.active ? '下架' : '上架') + '</button><button class="btn sm ghost" data-del="rewards:' + r.id + '">删除</button></div></td></tr>';
     }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">只上架能实际交付的权益，并写清库存、兑换条件和有效期</p>';
@@ -552,24 +552,25 @@
       field('标题', 'title', t.title, 'text', 'required') +
       '<div class="row">' + select('活动分类', 'cat', LSL.TASK_CATS, t.cat || LSL.TASK_CATS[0]) + select('参与对象', 'audience', audOpts(), t.audience || 'all') + '</div>' +
       checks('所属商圈（不选 = 全域活动）', 'districts', distOpts(), t.districts) +
-      '<div class="row">' + select('所属板块', 'section', secOpts, t.section) + select('参与形式', 'form', LSL.FORMS, t.form) + '</div>' +
+      select('参与形式', 'form', LSL.FORMS, t.form) +
+      '<p class="muted" style="font-size:12px;margin:-6px 0 12px">积分板块按分类自动对应：公益活动 → 公益捐赠值，商圈共创 → 商圈共生值，点评 / 体验任务 → 社区参与值</p>' +
       field('报名要求', 'signup', t.signup, 'text', 'placeholder="如：联系活动运营报名 / 无需报名"') + field('参与要求', 'join', t.join, 'text', 'placeholder="时间、地点、要做什么"') + field('完成要求（计分条件）', 'finish', t.finish, 'text', 'placeholder="如：完成整场并签到后计分"') +
       '<div class="row">' + field('积分值（审核默认发放）', 'points', t.points, 'number', 'min="0" required') + field('积分说明（展示）', 'pointsText', t.pointsText, 'text', 'placeholder="如 20 分 / 份"') + '</div>' +
       field('核验方式', 'verify', t.verify) + area('说明', 'desc', t.desc) + select('状态', 'active', [{ v: '1', t: '开放' }, { v: '0', t: '停用' }], t.active ? '1' : '0'),
       function (fd) {
         var pts = Number(fd.get('points')) || 0;
-        LSL.upsert('tasks', { id: id || undefined, title: fd.get('title'), cat: fd.get('cat'), audience: fd.get('audience'), districts: fd.getAll('districts'), section: fd.get('section'), form: fd.get('form'), signup: fd.get('signup'), join: fd.get('join'), finish: fd.get('finish'), points: pts, pointsText: fd.get('pointsText') || pts + ' 分', verify: fd.get('verify'), desc: fd.get('desc'), active: fd.get('active') === '1' });
+        LSL.upsert('tasks', { id: id || undefined, title: fd.get('title'), cat: fd.get('cat'), audience: fd.get('audience'), districts: fd.getAll('districts'), section: LSL.CAT_SECTION[fd.get('cat')], form: fd.get('form'), signup: fd.get('signup'), join: fd.get('join'), finish: fd.get('finish'), points: pts, pointsText: fd.get('pointsText') || pts + ' 分', verify: fd.get('verify'), desc: fd.get('desc'), active: fd.get('active') === '1' });
         LSL.log((id ? '编辑' : '新建') + '活动：' + fd.get('title')); toast('已保存');
       });
   }
   function editReward(id) {
-    var r = id ? LSL.find('rewards', id) : { audience: 'all', name: '', desc: '', cost: 100, stock: 5, category: LSL.REWARD_CATS[0], cond: '', valid: '', active: true };
+    var r = id ? LSL.find('rewards', id) : { name: '', desc: '', cost: 100, stock: 5, category: LSL.REWARD_CATS[0], cond: '', valid: '', active: true };
     modal(id ? '编辑权益' : '新增权益', field('名称', 'name', r.name, 'text', 'required') + field('说明', 'desc', r.desc) +
       '<div class="row">' + field('所需积分', 'cost', r.cost, 'number', 'min="1" required') + field('库存', 'stock', r.stock, 'number', 'min="0" required') + '</div>' +
       '<div class="row">' + field('兑换条件', 'cond', r.cond, 'text', 'placeholder="如：每店每季度限兑 2 次"') + field('有效期', 'valid', r.valid, 'text', 'placeholder="如：兑换后 60 天内使用"') + '</div>' +
-      '<div class="row">' + select('分类', 'category', LSL.REWARD_CATS, r.category) + select('兑换对象', 'audience', audOpts(), r.audience || 'all') + select('状态', 'active', [{ v: '1', t: '上架' }, { v: '0', t: '下架' }], r.active ? '1' : '0') + '</div>',
+      '<div class="row">' + select('分类', 'category', LSL.REWARD_CATS, r.category) + select('状态', 'active', [{ v: '1', t: '上架' }, { v: '0', t: '下架' }], r.active ? '1' : '0') + '</div>',
       function (fd) {
-        LSL.upsert('rewards', { id: id || undefined, name: fd.get('name'), desc: fd.get('desc'), cost: Number(fd.get('cost')), stock: Number(fd.get('stock')), cond: fd.get('cond'), valid: fd.get('valid'), category: fd.get('category'), audience: fd.get('audience'), active: fd.get('active') === '1' });
+        LSL.upsert('rewards', { id: id || undefined, name: fd.get('name'), desc: fd.get('desc'), cost: Number(fd.get('cost')), stock: Number(fd.get('stock')), cond: fd.get('cond'), valid: fd.get('valid'), category: fd.get('category'), active: fd.get('active') === '1' });
         LSL.log((id ? '编辑' : '新增') + '权益：' + fd.get('name')); toast('已保存');
       });
   }

@@ -27,6 +27,8 @@
   var FORMS = ['线上参与', '线下市集', '商学院课程', '社区活动'];
   // 活动分类（与积分板块分开选择）与参与对象；非商户 = 非麓之山湖商户的个人用户，积分记在个人账号下
   var TASK_CATS = ['公益活动', '商圈共创', '点评/体验任务'];
+  // 活动分类固定对应积分板块：公益活动 → 公益捐赠值，商圈共创 → 商圈共生值，点评 / 体验任务 → 社区参与值
+  var CAT_SECTION = { '公益活动': 'donation', '商圈共创': 'synergy', '点评/体验任务': 'community' };
   var AUDIENCES = { all: '两类均可', merchant: '仅商户', person: '仅非商户' };
   var LEVELS = [
     { min: 0, name: '新芽', en: 'SEED' }, { min: 200, name: '同行', en: 'RUNNER' }, { min: 500, name: '共建', en: 'BUILDER' },
@@ -109,19 +111,19 @@
       '<text x="48" y="218" font-family="Helvetica,Arial,sans-serif" font-size="24" letter-spacing="1" fill="#111">' + en + '</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
   }
-  // 面向非商户个人用户的演示活动与权益
+  // 面向非商户个人用户的演示活动
   function personTasks() {
     return [
       { id: 't10', cat: '点评/体验任务', audience: 'person', title: '湖畔餐厅体验点评', section: 'community', form: '线上参与', districts: ['d1'], points: 15, pointsText: '15 分 / 篇', verify: '点评截图',
         desc: '到 CPI 商圈任一合作餐厅消费后，在点评平台发布真实体验。', signup: '无需报名', join: '到店消费并发布 50 字以上图文点评', finish: '上传点评截图申报，核验通过计分' },
-      { id: 't11', cat: '点评/体验任务', audience: 'person', title: '麓坊中心新店体验官', section: 'synergy', form: '线下市集', districts: ['d2'], points: 20, pointsText: '20 分 / 次', verify: '体验问卷 + 现场照片',
+      { id: 't11', cat: '点评/体验任务', audience: 'person', title: '麓坊中心新店体验官', section: 'community', form: '线下市集', districts: ['d2'], points: 20, pointsText: '20 分 / 次', verify: '体验问卷 + 现场照片',
         desc: '体验麓坊中心新开业门店，帮助商户改进服务。', signup: '在本页申报意向，工作人员确认体验名额', join: '到店体验并填写体验问卷', finish: '提交问卷与现场照片，核验通过计分' }
     ];
   }
-  function personRewards() {
+  // 个人账号暂未开放兑换，权益只面向商户
+  function extraRewards() {
     return [
-      { id: 'r4', audience: 'person', name: '麓湖一日游门票', desc: '麓湖生态城一日游门票 1 张', cost: 120, stock: 20, category: '活动福利', cond: '每人每月限兑 2 张', valid: '兑换后 30 天内使用' },
-      { id: 'r5', audience: 'all', name: '寻麓书馆 50 元抵扣券', desc: '寻麓书馆消费满 100 元可用', cost: 80, stock: 30, category: '活动福利', cond: '每次限用 1 张', valid: '兑换后 60 天内使用' }
+      { id: 'r5', name: '寻麓书馆 50 元抵扣券', desc: '寻麓书馆消费满 100 元可用', cost: 80, stock: 30, category: '活动福利', cond: '每次限用 1 张', valid: '兑换后 60 天内使用' }
     ];
   }
   // 关于商联 · 轮值商户（后台「内容管理 → 轮值商户」设置）
@@ -206,14 +208,14 @@
         desc: '麓坊中心湖岸净滩志愿服务。', signup: '联系活动运营报名', join: '周日早 8 点集合，2 小时', finish: '完成服务并签到、上传现场照片后计分' },
       { id: 't9', cat: '商圈共创', audience: 'merchant', title: '商学院分享嘉宾招募', section: 'synergy', form: '商学院课程', districts: [], points: 100, pointsText: '100 分', verify: '项目确认',
         desc: '分享你的经营经验，担任一期商学院分享嘉宾。', signup: '申报意向，商学院负责人联系确认', join: '准备并完成一期 30 分钟分享', finish: '分享完成，项目确认后计分' }
-    ].concat(personTasks()).map(function (x) { x.active = true; x.createdAt = ago(9); return x; });
+    ].concat(personTasks()).map(function (x) { x.section = CAT_SECTION[x.cat] || x.section; x.active = true; x.createdAt = ago(9); return x; });
 
     // 兑换权益：只保留能实际交付的；写清兑换条件与有效期
     var rewards = [
       { id: 'r1', name: '商学院课程席位', desc: '麓客+ 商学院任选一节课程 1 个席位', cost: 150, stock: 10, category: '经营服务', cond: '每店每季度限兑 2 次', valid: '兑换后 90 天内使用' },
       { id: 'r2', name: '门店拍摄剪辑服务', desc: '专业团队上门拍摄，交付 1 条 60 秒短视频 + 10 张精修', cost: 400, stock: 3, category: '经营服务', cond: '需提前 14 天预约档期', valid: '兑换后 60 天内完成拍摄' },
       { id: 'r3', name: '点评达人探店', desc: '邀请 1 位本地点评达人到店探店并发布笔记', cost: 300, stock: 4, category: '曝光推广', cond: '门店需正常营业满 3 个月', valid: '兑换后 60 天内安排' }
-    ].map(function (x) { x.audience = 'merchant'; return x; }).concat(personRewards()).map(function (x) { x.active = true; x.createdAt = ago(9); return x; });
+    ].concat(extraRewards()).map(function (x) { x.active = true; x.createdAt = ago(9); return x; });
 
     // 公益项目（参考腾讯公益）：商户选择项目参与，捐赠后上传凭证申报，审核通过发放公益捐赠值
     var charity = [
@@ -352,7 +354,7 @@
   // 发放积分：同时更新可用积分、板块分项（年度贡献 = 分项之和），并写入流水
   // 个人账号（非麓之山湖商户）：与门店共用积分账户结构，kind 为 'person'
   function isPerson(m) { return !!(m && m.kind === 'person'); }
-  // 活动 / 权益的参与对象：all 两类均可、merchant 仅商户、person 仅非商户；未登录（acct 为空）时都可浏览
+  // 活动的参与对象：all 两类均可、merchant 仅商户、person 仅非商户；未登录（acct 为空）时都可浏览
   function audienceOk(item, acct) {
     var a = (item && item.audience) || 'all';
     if (a === 'all' || !acct) return true;
@@ -372,7 +374,7 @@
     if (!m || !r) return { ok: false, msg: '数据不存在' };
     if (!r.active) return { ok: false, msg: '该权益已下架' };
     if (r.stock <= 0) return { ok: false, msg: '库存不足' };
-    if (!audienceOk(r, m)) return { ok: false, msg: '该权益' + AUDIENCES[r.audience] + '兑换' };
+    if (isPerson(m)) return { ok: false, msg: '个人账号暂未开放兑换' };
     if (m.points < r.cost) return { ok: false, msg: '可用积分不足，还差 ' + (r.cost - m.points) + ' 分' };
     m.points -= r.cost; // 只扣可用积分，年度贡献值不扣减
     r.stock -= 1;
@@ -397,9 +399,10 @@
     if (db.content && !db.content.rotation) db.content.rotation = defaultRotation();
     // 活动分类 / 参与对象：旧活动按板块推断分类，默认仅商户；补充面向个人的演示活动与权益
     (db.tasks || []).forEach(function (t) { if (!t.cat) t.cat = t.section === 'synergy' ? '商圈共创' : '公益活动'; if (!t.audience) t.audience = 'merchant'; });
-    (db.rewards || []).forEach(function (r) { if (!r.audience) r.audience = 'merchant'; });
     if (db.tasks && !db.tasks.some(function (t) { return t.audience !== 'merchant'; })) personTasks().forEach(function (t) { t.active = true; t.createdAt = now(); db.tasks.push(t); });
-    if (db.rewards && !db.rewards.some(function (r) { return r.audience !== 'merchant'; })) personRewards().forEach(function (r) { r.active = true; r.createdAt = now(); db.rewards.push(r); });
+    (db.tasks || []).forEach(function (t) { if (CAT_SECTION[t.cat]) t.section = CAT_SECTION[t.cat]; });  // 板块跟随分类
+    // 权益不再区分兑换对象（个人账号暂不能兑换）；原「仅非商户」的权益下架
+    (db.rewards || []).forEach(function (r) { if (r.audience === 'person') r.active = false; delete r.audience; });
     if (db.academy && db.academy.qr === undefined) db.academy.qr = ACADEMY_QR;
     // 首页轮播图 → 首页 Banner
     var ct = db.content;
@@ -439,7 +442,7 @@
 
   /* ---------- 对外 API ---------- */
   var LSL = {
-    SECTIONS: SECTIONS, FORMS: FORMS, TASK_CATS: TASK_CATS, AUDIENCES: AUDIENCES, LEVELS: LEVELS, REWARD_CATS: REWARD_CATS, MEMBER_TYPES: MEMBER_TYPES, LEAD_STATUS: LEAD_STATUS,
+    SECTIONS: SECTIONS, FORMS: FORMS, TASK_CATS: TASK_CATS, CAT_SECTION: CAT_SECTION, AUDIENCES: AUDIENCES, LEVELS: LEVELS, REWARD_CATS: REWARD_CATS, MEMBER_TYPES: MEMBER_TYPES, LEAD_STATUS: LEAD_STATUS,
     STAT_METRICS: STAT_METRICS, LINKS: LINKS, BANNER_ACTIONS: BANNER_ACTIONS, ADMIN_ROLES: ADMIN_ROLES, DEMO_CODE: DEMO_CODE,
     section: sectionOf, level: level, annual: annual, monthLabel: monthLabel, sameMonth: sameMonth, scene: scene, uid: uid,
     db: load, save: function () { return save(); },
