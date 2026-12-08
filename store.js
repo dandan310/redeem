@@ -90,10 +90,10 @@
   function hashPw(pw, salt) { return sha256(salt + ':' + pw); }
 
   /* 演示配图：用 SVG 生成，避免依赖外部图片 */
-  // Banner 演示配图：德劳内三角网 + 标题（16:7）
+  // Banner 演示配图：德劳内三角网 + 标题（1:1，文字在中间横条；首页高度在 16:7 ~ 1:1 之间自适应，只裁上下）
   function bannerArt(title, en, k) {
     var pal = [['#c39bd3', '#9fb8e6', '#8fd1c1', '#e8a7c8', '#b5c7f2', '#a4dccb'], ['#9fd0c6', '#f1c27d', '#b9a3e3', '#8db7e8', '#f0a6a6', '#c9e3a5'], ['#a7b8f0', '#d6a4e0', '#9ad9d0', '#f2c6a0', '#b7d4f7', '#cfa9e8'], ['#f0b7a6', '#c8b3ef', '#98cfe0', '#f3d38c', '#a9dcc0', '#e3a3c3']][k % 4];
-    var W = 800, H = 350, cols = 8, rows = 4, pts = [], r, c, tri = '', n = 0;
+    var W = 800, H = 800, cols = 8, rows = 8, pts = [], r, c, tri = '', n = 0;
     function rnd(i) { var x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }
     for (r = 0; r <= rows; r++) for (c = 0; c <= cols; c++) {
       var edge = r === 0 || c === 0 || r === rows || c === cols;
@@ -105,10 +105,10 @@
       tri += '<path d="M' + (flip ? a + 'L' + b + 'L' + e : a + 'L' + b + 'L' + d) + 'Z" fill="' + pal[n++ % 6] + '"/>';
       tri += '<path d="M' + (flip ? a + 'L' + e + 'L' + d : b + 'L' + e + 'L' + d) + 'Z" fill="' + pal[(n++ + 3) % 6] + '"/>';
     }
-    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350"><defs><pattern id="dt" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#fff" fill-opacity=".45"/></pattern></defs>' +
-      '<rect width="800" height="350" fill="#eceee9"/><g transform="translate(300 0) scale(.625 1)">' + tri + '</g><rect x="300" width="500" height="350" fill="url(#dt)"/>' +
-      '<text x="44" y="168" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="62" font-weight="700" fill="#111">' + title + '</text>' +
-      '<text x="48" y="218" font-family="Helvetica,Arial,sans-serif" font-size="24" letter-spacing="1" fill="#111">' + en + '</text></svg>';
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><defs><pattern id="dt" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#fff" fill-opacity=".45"/></pattern></defs>' +
+      '<rect width="800" height="800" fill="#eceee9"/><g transform="translate(300 0) scale(.625 1)">' + tri + '</g><rect x="300" width="500" height="800" fill="url(#dt)"/>' +
+      '<text x="44" y="394" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="62" font-weight="700" fill="#111">' + title + '</text>' +
+      '<text x="48" y="444" font-family="Helvetica,Arial,sans-serif" font-size="24" letter-spacing="1" fill="#111">' + en + '</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
   }
   // 面向非商户个人用户的演示活动
@@ -406,6 +406,10 @@
     if (db.academy && db.academy.qr === undefined) db.academy.qr = ACADEMY_QR;
     // 首页轮播图 → 首页 Banner
     var ct = db.content;
+    if (ct && ct.banners) {
+      var fresh = {}; defaultBanners().forEach(function (b) { fresh[b.id] = b.image; });
+      ct.banners.forEach(function (b) { if (fresh[b.id] && /viewBox%3D%220%200%20800%20(350|600)%22/.test(b.image || '')) b.image = fresh[b.id]; });
+    }
     if (ct && !ct.banners) {
       ct.banners = defaultBanners().concat((ct.carousel || []).map(function (s) { return { id: s.id, title: s.title, image: s.image, action: s.link ? 'link' : 'none', longImage: '', link: s.link || '', active: true }; }));
       delete ct.carousel;

@@ -642,7 +642,7 @@
     var pages = linkOpts.filter(function (o) { return o.v; }).concat([{ v: 'url', t: '外部链接（填写下方地址）' }]);
     var actOpts = Object.keys(LSL.BANNER_ACTIONS).map(function (k) { return { v: k, t: LSL.BANNER_ACTIONS[k] }; });
     modal(id ? '编辑 Banner' : '新增 Banner',
-      upload('Banner 图片（建议 16:7，如 1600×700）', 'image', b.image, true) + field('名称（后台识别 / 无障碍描述）', 'title', b.title, 'text', 'required') +
+      upload('Banner 图片（建议 1:1，如 1200×1200；首页高度随屏幕在 16:7 ~ 1:1 之间自适应，左右完整显示、上下裁切，文字放在中间横条）', 'image', b.image, true) + field('名称（后台识别 / 无障碍描述）', 'title', b.title, 'text', 'required') +
       select('点击后的动作', 'action', actOpts, b.action) +
       '<div class="bn-opt" data-for="image">' + upload('长图（放大查看，可上传竖版长图）', 'longImage', b.longImage, 'long') + '</div>' +
       '<div class="bn-opt" data-for="link"><div class="row">' + select('跳转到', 'page', pages, isUrl ? 'url' : (b.link || 'tasks')) + field('外部链接地址', 'url', isUrl ? b.link : '', 'text', 'placeholder="https://..."') + '</div></div>',

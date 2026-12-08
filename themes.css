@@ -114,7 +114,9 @@
 [data-theme="delaunay"] .footer-note .mono { color: #a9aba3; }
 /* 首屏：Banner 轮播（16:7）+ 积分卡 */
 [data-theme="delaunay"] .hero-banner .carousel.banner { margin: 0 0 14px; border: 0; border-radius: 10px; box-shadow: none; background: #e3e4df; }
-.carousel.banner .slide { display: block; width: 100%; padding: 0; border: 0; background: none; aspect-ratio: 16 / 7; }
+.carousel.banner { width: 100%; aspect-ratio: 16 / 7; }
+.carousel.banner .slides { height: 100%; }
+.carousel.banner .slide { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; aspect-ratio: auto; }
 .carousel.banner .slide[tabindex="-1"] { cursor: default; }
 .carousel.banner .cdots { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); }
 .carousel.banner .cdots i { background: rgba(17, 17, 17, .25); }
@@ -246,13 +248,17 @@ button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 [data-theme="delaunay"] .hero { margin-bottom: 8px; }
 [data-theme="delaunay"] .hero-banner .carousel.banner { margin-bottom: 8px; }
 [data-theme="delaunay"] .hero-banner .store-line { padding: 6px 0; }
-[data-theme="delaunay"] .hero-banner .points-card { margin-top: 6px; padding: 12px 14px; }
+[data-theme="delaunay"] .hero-banner .points-card { margin-top: 6px; padding: 34px 14px 12px; }
 [data-theme="delaunay"] .hero-banner .points-card .big { font-size: calc(56px * var(--ns)); line-height: 1.05; }
 [data-theme="delaunay"] .hero-banner .points-card .stats { margin-top: 8px; padding-top: 8px; }
 [data-theme="delaunay"] .hero-banner .points-card .stats .num { font-size: calc(28px * var(--ns)); }
 [data-theme="delaunay"] .hero-banner .points-card .lv-name { font-size: 24px; }
 [data-theme="delaunay"] .hero-banner .points-card .lvbar { margin-top: 8px; }
-[data-theme="delaunay"] .hero-banner .guest-card { padding: 14px; }
+/* 游客 / 未选身份卡片：不用白底窗口样式，融入页面底色 */
+[data-theme="delaunay"] .guest-card { background: transparent; border: 1px solid #c9cac4; box-shadow: none; padding: 16px; }
+[data-theme="delaunay"] .guest-card::before { display: none; }
+[data-theme="delaunay"] .guest-card h3 { font-size: 20px; }
+[data-theme="delaunay"] .guest-card p { margin: 6px 0 12px; }
 [data-theme="delaunay"] .entries { margin-top: 12px; }
 [data-theme="delaunay"] .block { margin-top: 20px; }
 /* 积分卡底部：年度贡献值按钮 */
@@ -279,3 +285,6 @@ button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 .cat-filter { margin: 4px 0 8px; }
 .aud-tip { letter-spacing: .06em; margin: 0 0 12px; font-size: 10.5px; }
 .mall-card .cover .chip.aud { font-size: 10px; background: rgba(255, 255, 255, .85); }
+/* 绑定页顶部：申请入驻 / 开通个人账号 */
+.bind-top { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 12px; }
+.bind-top .btn { font-size: 12px; padding: 10px 6px; letter-spacing: 0; white-space: normal; line-height: 1.35; }

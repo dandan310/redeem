@@ -95,6 +95,7 @@
     $page.innerHTML = VIEWS[v](c);
     LSLFX.run($page, { instant: !!opts.quiet });
     setupCarousel();
+    if (v === 'home') fitBanner();
     setupMesh();
     if (c && c.merchant && v === 'home') lastSeen = { id: c.merchant.id, points: c.merchant.points };
   }
@@ -172,7 +173,7 @@
         (pend ? '运营人员确认后即可查看积分。也可以向店长要绑定码，立即绑定。' : '麓之山湖商户绑定门店，积分记在门店名下；不是商户也可以开通个人账号，参加面向个人的活动。') + '</p><button class="btn block" data-push="bind">' + (pend ? '用绑定码立即绑定' : '我是麓之山湖商户 · 绑定门店') + '</button>' +
         (pend ? '' : '<button class="btn ghost block" style="margin-top:10px" data-personal>非麓之山湖商户 · 开通个人账号</button>') + '</div>';
     }
-    return '<div class="guest-card rv"><div class="mono">GUEST · 游客模式</div><h3>登录后查看<br>你的门店积分</h3><p>不是会员也可以登录查看积分。手机号验证码登录，30 天内免登录。</p><button class="btn block" data-login>手机号登录 / 注册</button></div>';
+    return '<div class="guest-card rv"><div class="mono">GUEST · 游客模式</div><h3>登录后查看你的积分</h3><p>商户和个人用户都可以登录查看积分。手机号验证码登录，30 天内免登录。</p><button class="btn block" data-login>手机号登录 / 注册</button></div>';
   }
 
   /* ---------- 首页 ---------- */
@@ -372,8 +373,7 @@
     }
     var u = c.user, m = c.merchant;
     h += '<div class="me-head rv">' + ava(u.name || u.phone, 'var(--accent)') + '<div><b>' + esc(u.name || '未填称呼') + ' ' + memberBadge(m) + '</b><small>' + esc(maskPhone(u.phone)) + (m ? ' · ' + (isP(c) ? '个人账号 · ' + esc(m.code) : esc(m.name) + ' · ' + (c.member.role === 'owner' ? '店长' : '店员')) : ' · 未选择身份') + '</small></div></div>';
-    if (m) h += isP(c) ? '<div class="me-district rv"><span class="mono">身份</span><span class="list">非麓之山湖商户 · 积分记在个人账号</span></div>'
-      : '<div class="me-district rv"><span class="mono">所属商圈</span><span class="list">' + (esc(LSL.districtName((m.districts || [])[0])) || '未设置') + '</span></div>';
+    if (m && !isP(c)) h += '<div class="me-district rv"><span class="mono">所属商圈</span><span class="list">' + (esc(LSL.districtName((m.districts || [])[0])) || '未设置') + '</span></div>';
     if (m) {
       var annual = LSL.annual(m), lv = LSL.level(annual);
       h += '<div class="metrics rv" style="margin:0 0 20px"><div><span class="num">' + fmtNum(m.points) + '</span><div class="lbl">可用积分</div></div><div><span class="num">' + fmtNum(annual) + '</span><div class="lbl">年度贡献</div></div><div><span class="num">' + esc(lv.cur.name) + '</span><div class="lbl">年度等级</div></div></div>';
@@ -386,7 +386,7 @@
     h += '<button class="menu-item" data-push="friends">我的商友</button>' + (m && m.memberType || isP(c) ? '' : '<button class="menu-item" data-push="join">加入联合会</button>');
     h += '</div><div class="menu rv" style="margin-top:16px">';
     if (mine.length > 1) h += '<button class="menu-item" data-switch>切换账号 <small class="r">门店 / 个人共 ' + mine.length + ' 个</small></button>';
-    h += '<button class="menu-item" data-push="bind">绑定' + (m && !isP(c) ? '其他' : '') + '门店</button>' + (mine.some(function (x) { return LSL.isPerson(LSL.find('merchants', x.merchantId)); }) || !m ? '' : '<button class="menu-item" data-personal>开通个人账号 <small class="r">非麓之山湖商户身份</small></button>') + '<button class="menu-item" data-rename>修改称呼</button><button class="menu-item" data-push="about">关于商联 · 联系工作人员</button></div>';
+    h += '<button class="menu-item" data-push="bind">绑定' + (m && !isP(c) ? '其他' : '') + '门店</button><button class="menu-item" data-rename>修改称呼</button><button class="menu-item" data-push="about">关于商联 · 联系工作人员</button></div>';
     h += '<button class="btn ghost block rv" style="margin-top:20px" data-logout>退出登录</button>';
     h += '<p class="mono" style="text-align:center;margin-top:12px;letter-spacing:.06em">登录状态 30 天有效，每次打开自动续期</p>';
     return h + footer();
@@ -525,13 +525,13 @@
       return h;
     }
     if (!state.bindPick) {
+      // 申请入驻 / 开通个人账号放在最上面，不用划到列表底部
+      h += '<div class="bind-top"><button class="btn ghost" data-bind-mode="apply">门店不在列表？申请入驻</button>' + (c.merchant ? '' : '<button class="btn ghost" data-personal>非麓之山湖商户？开通个人账号</button>') + '</div>';
       h += '<label class="field"><input id="bindSearch" placeholder="搜索门店名称 / 铺位号" /></label>';
       h += '<div class="bind-list" id="bindList">' + LSL.stores().filter(function (m) { return m.status === 'active'; }).map(function (m) {
         var bound = LSL.memberOk(u.id, m.id);
         return '<button class="card bind-item" data-pick="' + m.id + '" data-q="' + esc(m.name + ' ' + (m.unit || '') + ' ' + m.category) + '"' + (bound ? ' disabled style="opacity:.5"' : '') + '><span><b>' + esc(m.name) + '</b><small>' + esc(m.category) + ' · ' + esc(m.unit || m.code) + '</small></span><span class="mono">' + (bound ? '已绑定' : '选择 ›') + '</span></button>';
       }).join('') + '</div>';
-      h += '<button class="btn ghost block" data-bind-mode="apply">门店不在列表？申请入驻</button>';
-      h += '<button class="btn ghost block" style="margin-top:10px" data-personal>非麓之山湖商户？开通个人账号</button>';
       return h;
     }
     var pm = LSL.find('merchants', state.bindPick);
@@ -551,6 +551,15 @@
     join: viewJoin, charity: viewCharity, charityItem: viewCharityItem, rules: viewRules, friends: viewFriends, contrib: viewContrib, memberDetail: viewMemberDetail };
 
   /* ---------- 轮播 ---------- */
+  // 首页首屏：快捷入口贴在首屏底部，剩余高度留给 Banner（介于 16:7 与 1:1 之间）
+  function fitBanner() {
+    var el = $page.querySelector('.carousel.banner'), en = $page.querySelector('.entries');
+    if (!el || !en) return;
+    el.style.height = '';
+    var w = el.clientWidth, room = $page.clientHeight - (en.offsetTop + en.offsetHeight) - 12;
+    el.style.height = Math.round(Math.max(w * 7 / 16, Math.min(w, el.offsetHeight + room))) + 'px';
+  }
+  window.addEventListener('resize', function () { if (view() === 'home') fitBanner(); });
   function setupCarousel() {
     var el = document.getElementById('carousel'); if (!el) return;
     var slides = el.querySelector('.slides'), dots = el.querySelectorAll('.cdots i'), n = dots.length, i = 0, x0 = null;
