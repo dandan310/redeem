@@ -240,3 +240,22 @@ button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 .ac-qr img { width: 200px; max-width: 70%; height: auto; -webkit-touch-callout: default; user-select: auto; pointer-events: auto; }
 .ac-qr b { font-size: 14px; margin-top: 6px; }
 .ac-qr small { font-size: 11.5px; color: var(--muted); }
+
+/* 首页紧凑：一进来能看到 Banner + 完整积分卡 */
+[data-theme="delaunay"] .page { padding-top: 12px; }
+[data-theme="delaunay"] .hero { margin-bottom: 8px; }
+[data-theme="delaunay"] .hero-banner .carousel.banner { margin-bottom: 8px; }
+[data-theme="delaunay"] .hero-banner .store-line { padding: 6px 0; }
+[data-theme="delaunay"] .hero-banner .points-card { margin-top: 6px; padding: 12px 14px; }
+[data-theme="delaunay"] .hero-banner .points-card .big { font-size: calc(56px * var(--ns)); line-height: 1.05; }
+[data-theme="delaunay"] .hero-banner .points-card .stats { margin-top: 8px; padding-top: 8px; }
+[data-theme="delaunay"] .hero-banner .points-card .stats .num { font-size: calc(28px * var(--ns)); }
+[data-theme="delaunay"] .hero-banner .points-card .lv-name { font-size: 24px; }
+[data-theme="delaunay"] .hero-banner .points-card .lvbar { margin-top: 8px; }
+[data-theme="delaunay"] .hero-banner .guest-card { padding: 14px; }
+[data-theme="delaunay"] .entries { margin-top: 12px; }
+[data-theme="delaunay"] .block { margin-top: 20px; }
+/* 积分卡底部：年度贡献值按钮 */
+.points-card .lvbar .contrib-go { background: none; border: 0; padding: 4px 0; font: inherit; color: #111; letter-spacing: .06em; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.points-card .lvbar .contrib-go b { font-weight: 700; }
+.points-card .lvbar .mono { align-items: center; }

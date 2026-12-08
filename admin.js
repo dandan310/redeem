@@ -333,7 +333,7 @@
   /* ---------- 内容管理 ---------- */
   function vContent() {
     var db = LSL.db(), ct = db.content;
-    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['follow', '关注二维码'], ['about', '关于我们']]);
+    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['follow', '关注二维码'], ['about', '关于商联']]);
     if (tabs.content === 'stats') {
       h += '<div class="a-sub">首页三项统计数据</div><form id="statsForm" class="card rv">';
       h += '<table class="tbl" style="border:0"><tr><th>名称</th><th>数据来源</th><th>自动统计项</th><th>手动数值</th><th>单位</th><th>统计口径（商户端显示）</th><th>点击跳转</th><th>当前显示</th></tr>' + ct.stats.map(function (s, i) {
@@ -375,7 +375,7 @@
       h += '<table class="tbl rv"><tr><th>事项</th><th>对接人</th><th>操作</th></tr>' + ct.topics.map(function (t) {
         var s = LSL.find('staff', t.staffId);
         return '<tr><td><b>' + esc(t.name) + '</b></td><td>' + (s ? esc(s.name) + ' <small>' + esc(s.title) + '</small>' : '<small>未设置</small>') + '</td><td><div class="ops"><button class="btn sm green" data-topic-edit="' + t.id + '">编辑</button><button class="btn sm ghost" data-del="content.topics:' + t.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户端「关于我们」最上方：选择事项后显示对应工作人员和联系方式</p></div></div>';
+      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户端「关于商联」最上方：选择事项后显示对应工作人员和联系方式</p></div></div>';
     }
     return h;
   }
@@ -736,7 +736,7 @@
     } else if (f.id === 'academyForm') {
       var ac = LSL.db().academy; ac.link = String(fd.get('link') || '').trim(); ac.qr = fd.get('qr') || ''; LSL.save(); LSL.log('更新商学院报名入口'); toast('已保存');
     } else if (f.id === 'aboutForm') {
-      var ab = ct.about; ab.intro = fd.get('intro'); ab.mission = fd.get('mission'); LSL.save(); LSL.log('更新关于我们'); toast('已保存');
+      var ab = ct.about; ab.intro = fd.get('intro'); ab.mission = fd.get('mission'); LSL.save(); LSL.log('更新关于商联'); toast('已保存');
     } else return;
     render({ quiet: true });
   }

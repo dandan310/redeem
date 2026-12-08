@@ -42,7 +42,7 @@
     points: { name: '累计发放积分', note: '审核通过后发放的积分合计' },
     members: { name: '联合会会员数', note: '审核通过的麓伴 / 麓友成员门店' }
   };
-  var LINKS = { tasks: '本月活动', charity: '公益参与', mall: '兑换页', join: '加入联合会', rules: '积分规则', contrib: '年度贡献值', about: '关于我们', data: '我的数据', academy: '商学院（麓客+小程序）', '': '不跳转' };
+  var LINKS = { tasks: '本月活动', charity: '公益参与', mall: '兑换页', join: '加入联合会', rules: '积分规则', contrib: '年度贡献值', about: '关于商联', data: '我的数据', academy: '商学院（麓客+小程序）', '': '不跳转' };
   // 首页 Banner 点击后的动作
   var BANNER_ACTIONS = { none: '无', image: '放大长图', link: '链接跳转' };
   var ADMIN_ROLES = { 'super': '超级管理员', ops: '运营人员' };

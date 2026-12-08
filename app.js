@@ -58,7 +58,7 @@
 
   /* ---------- 路由 ---------- */
   var TITLES = { home: '麓商联积分', tasks: '本月可参与', mall: '积分兑换', me: '我的',
-    about: '关于我们', data: '我的数据', ledger: '积分明细', claims: '我的申报', orders: '我的兑换',
+    about: '关于商联', data: '我的数据', ledger: '积分明细', claims: '我的申报', orders: '我的兑换',
     members: '门店成员', bind: '绑定门店', contrib: '年度贡献值', join: '加入联合会', charity: '公益参与', charityItem: '公益项目', rules: '积分规则', friends: '我的商友' };
   function view() { return state.stack.length ? state.stack[state.stack.length - 1] : state.tab; }
   // 导航：state.ys 记录二级页面栈下面每一层的滚动位置；state.from 记录从页面内跳到另一个 tab 前的位置，用于返回
@@ -111,7 +111,6 @@
     var h = '<section class="hero hero-banner">';
     h += bannerCarousel();
     h += c && c.merchant ? pointsCard(c) : guestCard(c);
-    h += memberCompare(c);
     return h + '</section>';
   }
   function bannerCarousel() {
@@ -158,7 +157,7 @@
     h += '<div class="big num">' + fxNum('fxw', fmtNum(m.points), 'pts-' + m.id + '-' + m.points, 'card') + '<small>分</small></div>';
     h += '<div class="stats"><div><div class="num">' + fxNum('fxw', fmtNum(month), 'month-' + m.id + '-' + month, 'card') + '<em>+</em></div><div class="lbl">本月累计获得</div><div class="mono">THIS MONTH</div></div>';
     h += '<div><div class="lv-name">' + esc(lv.cur.name) + '</div><div class="lbl">当前年度等级</div><div class="mono">' + esc(lv.cur.en) + '</div></div></div>';
-    h += '<div class="lvbar"><div class="bar rv"><i class="lv" style="--w:' + pct + '%"></i></div><div class="mono"><span>年度贡献 ' + annual + '</span><span>' + (lv.next ? '距「' + lv.next.name + '」' + (lv.next.min - annual) + ' 分' : '已达最高等级') + '</span></div></div>';
+    h += '<div class="lvbar"><div class="bar rv"><i class="lv" style="--w:' + pct + '%"></i></div><div class="mono"><button class="contrib-go" data-link="contrib">年度贡献值 <b>' + annual + '</b> 分 · 查看明细 ›</button><span>' + (lv.next ? '距「' + lv.next.name + '」' + (lv.next.min - annual) + ' 分' : '已达最高等级') + '</span></div></div>';
     return h + '</div>';
   }
   function guestCard(c) {
@@ -189,25 +188,13 @@
     var db = LSL.db(), m = c && c.merchant;
     var rewards = db.rewards.filter(function (r) { return r.active; }).sort(function (a, b) { return a.cost - b.cost; });
     var dt = districtTasks(), list = dt.local;
-    var N = m ? 5 : 4, n = 0;
+    var N = 3, n = 0;
     var h = hero(c);
-    h += band();
 
     // 快捷入口（提前）
-    h += '<div class="entries">' + [['about', '关于我们'], ['academy', '商学院'], ['data', '我的数据'], ['tasks', '本月活动'], ['charity', '公益参与']].map(function (e) {
+    h += '<div class="entries">' + [['charity', '公益参与'], ['academy', '商学院'], ['data', '我的数据'], ['tasks', '本月活动'], ['about', '关于商联']].map(function (e) {
       return '<button class="entry rv" data-link="' + e[0] + '"><span class="ic">' + ICONS[e[0]] + '</span>' + e[1] + '</button>';
     }).join('') + '</div>';
-
-    if (m) {
-      var annual = LSL.annual(m);
-      h += '<section class="block">' + secHead(++n, N, '年度贡献值', 'ANNUAL');
-      h += '<div class="contrib-total rv">' + fxNum('num', fmtNum(annual), 'annual-' + m.id + '-' + annual) + '<span class="heavy">分</span><span class="mono">= 三大板块之和</span></div>';
-      h += '<div class="bar rv" style="height:16px">' + LSL.SECTIONS.map(function (s) { return annual ? '<i class="' + s.key + '" style="--w:' + (m.sections[s.key] / annual * 100) + '%"></i>' : ''; }).join('') + '</div>';
-      h += '<div class="contrib-rows">' + LSL.SECTIONS.map(function (s) {
-        var v = m.sections[s.key] || 0;
-        return '<div class="contrib-row rv"><i class="dot ' + s.key + '"></i><span class="nm">' + s.name + ' <span class="en">' + s.en + '</span></span>' + fxNum('num', v, 'sec-' + m.id + '-' + s.key + '-' + v, s.key) + '</div>';
-      }).join('') + '</div><p class="mono" style="margin-top:10px;letter-spacing:.08em">兑换只扣可用积分，年度贡献值不扣减</p></section>';
-    }
 
     // 首页只展示当前商圈的活动，全域活动只提示数量
     h += '<section class="block">' + secHead(++n, N, '本月可参与', '<a data-go="tasks" data-scope="local">本商圈 ' + list.length + ' 项 →</a>');
@@ -220,15 +207,6 @@
       return '<div class="card rv reward ' + (i % 2 ? 't2' : 't1') + '" data-redeem="' + r.id + '"><div class="body"><h4>' + esc(r.name) + '</h4><div class="sub">剩余 ' + r.stock + ' 份 · ' + esc(r.valid || r.category) + '</div><div class="state">' + shortfall(m, r) + '</div></div>' +
         '<div class="cost"><div class="num">' + r.cost + '</div><div class="mono">POINTS</div></div></div>';
     }).join('') + '</div></section>';
-
-    // 三大板块：精简展示，详细规则从标题进入
-    var R = LSL.rules();
-    h += '<section class="block">' + secHead(++n, N, '三大板块 · 怎么积分', '<a data-push="rules">详细规则 →</a>');
-    h += '<div class="rule-mini">' + LSL.SECTIONS.map(function (s) {
-      return '<button class="rule-mini-row rv" data-push="rules"><i class="dot ' + s.key + '"></i><span class="nm">' + s.name + '</span><span class="br">' + esc(R[s.key].brief) + '</span><i class="go">›</i></button>';
-    }).join('') + '</div>';
-    if (!R.confirmed) h += '<p class="mono rule-note">试行分值，以最终确认规则为准</p>';
-    h += '</section>';
 
     // 统计数据（后移）
     h += '<section class="block">' + secHead(++n, N, '数据一览', 'DATA');
@@ -372,7 +350,7 @@
     var h = '';
     if (!c) {
       h += '<div class="guest-card rv" style="margin-top:0"><div class="mono">GUEST · 游客模式</div><h3>登录麓商联</h3><p>手机号 + 验证码即可登录，首次登录后绑定你的门店。</p><button class="btn block" data-login>手机号登录 / 注册</button></div>';
-      h += '<div class="menu rv" style="margin-top:22px"><button class="menu-item" data-push="friends">我的商友</button><button class="menu-item" data-push="join">加入联合会</button><button class="menu-item" data-push="about">关于我们 · 联系工作人员</button></div>';
+      h += '<div class="menu rv" style="margin-top:22px"><button class="menu-item" data-push="friends">我的商友</button><button class="menu-item" data-push="join">加入联合会</button><button class="menu-item" data-push="about">关于商联 · 联系工作人员</button></div>';
       return h + footer();
     }
     var u = c.user, m = c.merchant;
@@ -390,7 +368,7 @@
     h += '<button class="menu-item" data-push="friends">我的商友</button>' + (m && m.memberType ? '' : '<button class="menu-item" data-push="join">加入联合会</button>');
     h += '</div><div class="menu rv" style="margin-top:16px">';
     if (mine.length > 1) h += '<button class="menu-item" data-switch>切换门店 <small class="r">已绑定 ' + mine.length + ' 家</small></button>';
-    h += '<button class="menu-item" data-push="bind">绑定' + (m ? '其他' : '') + '门店</button><button class="menu-item" data-rename>修改称呼</button><button class="menu-item" data-push="about">关于我们 · 联系工作人员</button></div>';
+    h += '<button class="menu-item" data-push="bind">绑定' + (m ? '其他' : '') + '门店</button><button class="menu-item" data-rename>修改称呼</button><button class="menu-item" data-push="about">关于商联 · 联系工作人员</button></div>';
     h += '<button class="btn ghost block rv" style="margin-top:20px" data-logout>退出登录</button>';
     h += '<p class="mono" style="text-align:center;margin-top:12px;letter-spacing:.06em">登录状态 30 天有效，每次打开自动续期</p>';
     return h + footer();
@@ -478,11 +456,11 @@
   }
   function needStoreHTML() { return '<div class="empty">请先登录并绑定门店</div>'; }
 
-  /* ---------- 关于我们：联系入口前置 + 工作人员 ---------- */
+  /* ---------- 关于商联：联系入口前置 + 工作人员 ---------- */
   function viewAbout() {
     var db = LSL.db(), ab = db.content.about, staff = visibleStaff();
     var topic = db.content.topics.filter(function (t) { return t.id === state.topic; })[0] || db.content.topics[0];
-    var h = '<div class="mono" style="margin-bottom:6px">ABOUT · 麓商联</div><h2 class="sec-title"><span class="marker">关于我们</span></h2>';
+    var h = '<div class="mono" style="margin-bottom:6px">ABOUT · 麓商联</div><h2 class="sec-title"><span class="marker">关于商联</span></h2>';
     h += '<section class="block" style="margin-top:6px">' + secHead(1, 3, '遇到问题找谁', 'HELP');
     h += '<div class="topics rv">' + db.content.topics.map(function (t) { return '<button data-topic="' + t.id + '" class="' + (topic && t.id === topic.id ? 'on' : '') + '">' + esc(t.name) + '</button>'; }).join('') + '</div>';
     var s = topic && staffOf(topic.staffId);
