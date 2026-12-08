@@ -112,26 +112,28 @@
 [data-theme="delaunay"] .lead-done .num { background: var(--iri); -webkit-background-clip: text; background-clip: text; color: transparent; }
 [data-theme="delaunay"] .footer-note { background: #33352f; margin: 30px -18px -28px; padding: 26px 18px 30px; border: 0; }
 [data-theme="delaunay"] .footer-note .mono { color: #a9aba3; }
-/* 晶格 Hero：流动三角网 + 细体大字 + 旋转环形按钮 */
-[data-theme="delaunay"] .hero-delaunay { min-height: 330px; }
-[data-theme="delaunay"] .dl-head { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .3em; color: #111; }
-[data-theme="delaunay"] .dl-art { position: absolute; top: 34px; left: 56px; right: -18px; height: 250px; z-index: -1; overflow: hidden; animation: fadein 1.2s ease both; }
-@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-[data-theme="delaunay"] .dl-art canvas { width: 100%; height: 100%; display: block; }
-[data-theme="delaunay"] .halftone { position: absolute; inset: 0; background: radial-gradient(rgba(255, 255, 255, .26) .8px, transparent 1.3px) 0 0 / 4px 4px; }
-[data-theme="delaunay"] .hero-delaunay .hero-title { font-size: 60px; font-weight: 400; line-height: 1.04; margin: 44px 0 0; letter-spacing: .02em; }
-[data-theme="delaunay"] .dl-en { font-size: 22px; font-weight: 400; margin-top: 8px; letter-spacing: .01em; }
-[data-theme="delaunay"] .dl-copy { font-size: 11px; line-height: 1.8; width: 176px; margin: 12px 0 0 auto; padding: 8px 10px; background: rgba(240, 241, 238, .88); color: #111; }
-[data-theme="delaunay"] .dl-ring { position: absolute; left: 0; top: 236px; width: 112px; height: 112px; }
-[data-theme="delaunay"] .dl-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: spin 18s linear infinite; overflow: visible; }
-[data-theme="delaunay"] .dl-ring text { font-size: 8.6px; letter-spacing: 1.2px; fill: #111; font-family: var(--f-mono); }
-[data-theme="delaunay"] .dl-ring span { position: absolute; inset: 20px; border-radius: 50%; background: #33352f; color: #f0f1ee; display: flex; align-items: center; justify-content: center; font-size: 12px; letter-spacing: .08em; transition: transform .2s; }
-[data-theme="delaunay"] .dl-ring:active span { transform: scale(.94); }
-@keyframes spin { to { transform: rotate(360deg); } }
-[data-theme="delaunay"] .hero-delaunay .store-line { margin-top: 70px; border-top: 1px dashed #111; }
-[data-theme="delaunay"] .hero-delaunay .guest-card { margin-top: 70px; }
-[data-theme="delaunay"] .hero-delaunay .hero-actions { display: none; }
-@media (prefers-reduced-motion: reduce) { [data-theme="delaunay"] .dl-ring svg { animation: none; } }
+/* 首屏：Banner 轮播（16:7）+ 积分卡 */
+[data-theme="delaunay"] .hero-banner .carousel.banner { margin: 0 0 14px; border: 0; border-radius: 10px; box-shadow: none; background: #e3e4df; }
+.carousel.banner .slide { display: block; width: 100%; padding: 0; border: 0; background: none; aspect-ratio: 16 / 7; }
+.carousel.banner .slide[tabindex="-1"] { cursor: default; }
+.carousel.banner .cdots { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); }
+.carousel.banner .cdots i { background: rgba(17, 17, 17, .25); }
+.carousel.banner .cdots i.on { background: #111; }
+[data-theme="delaunay"] .hero-banner .store-line { margin-top: 0; border-top: 1px dashed #111; }
+[data-theme="delaunay"] .hero-banner .guest-card { margin-top: 0; }
+/* 长图全屏查看 */
+.long-mask { align-items: stretch; }
+.long-view { width: 100%; display: flex; flex-direction: column; background: #fff; animation: up .25s ease; }
+.long-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #e3e4df; }
+.long-mask { top: 44px; } /* 演示手机框：让出状态栏 */
+@media (max-width: 520px) { .long-mask { top: 0; } .long-head { padding-top: max(12px, env(safe-area-inset-top)); } }
+.long-head b { font-size: 15px; }
+.long-head .x { font-size: 24px; line-height: 1; background: none; border: 0; padding: 0 4px; cursor: pointer; }
+.long-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.long-body img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
+/* 年度贡献值页：板块行可点击筛选 */
+button.contrib-row { width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 
 /* ================= 第三版新增：商圈 / 会员 / 公益 / 商友 / 二维码 ================= */
 /* 商圈切换 + 会员标识 */

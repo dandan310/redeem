@@ -42,7 +42,9 @@
     points: { name: '累计发放积分', note: '审核通过后发放的积分合计' },
     members: { name: '联合会会员数', note: '审核通过的麓伴 / 麓友成员门店' }
   };
-  var LINKS = { tasks: '本月活动', charity: '公益参与', mall: '兑换页', join: '加入联合会', rules: '积分规则', about: '关于我们', data: '我的数据', academy: '商学院（麓客+小程序）', '': '不跳转' };
+  var LINKS = { tasks: '本月活动', charity: '公益参与', mall: '兑换页', join: '加入联合会', rules: '积分规则', contrib: '年度贡献值', about: '关于我们', data: '我的数据', academy: '商学院（麓客+小程序）', '': '不跳转' };
+  // 首页 Banner 点击后的动作
+  var BANNER_ACTIONS = { none: '无', image: '放大长图', link: '链接跳转' };
   var ADMIN_ROLES = { 'super': '超级管理员', ops: '运营人员' };
 
   /* ---------- 工具 ---------- */
@@ -82,6 +84,36 @@
   function hashPw(pw, salt) { return sha256(salt + ':' + pw); }
 
   /* 演示配图：用 SVG 生成，避免依赖外部图片 */
+  // Banner 演示配图：德劳内三角网 + 标题（16:7）
+  function bannerArt(title, en, k) {
+    var pal = [['#c39bd3', '#9fb8e6', '#8fd1c1', '#e8a7c8', '#b5c7f2', '#a4dccb'], ['#9fd0c6', '#f1c27d', '#b9a3e3', '#8db7e8', '#f0a6a6', '#c9e3a5'], ['#a7b8f0', '#d6a4e0', '#9ad9d0', '#f2c6a0', '#b7d4f7', '#cfa9e8'], ['#f0b7a6', '#c8b3ef', '#98cfe0', '#f3d38c', '#a9dcc0', '#e3a3c3']][k % 4];
+    var W = 800, H = 350, cols = 8, rows = 4, pts = [], r, c, tri = '', n = 0;
+    function rnd(i) { var x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }
+    for (r = 0; r <= rows; r++) for (c = 0; c <= cols; c++) {
+      var edge = r === 0 || c === 0 || r === rows || c === cols;
+      pts.push([c * W / cols + (edge ? 0 : (rnd(r * 31 + c) - .5) * 70), r * H / rows + (edge ? 0 : (rnd(r * 17 + c * 3) - .5) * 60)]);
+    }
+    function P(rr, cc) { return pts[rr * (cols + 1) + cc].join(','); }
+    for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) {
+      var a = P(r, c), b = P(r, c + 1), d = P(r + 1, c), e = P(r + 1, c + 1), flip = (r + c) % 2;
+      tri += '<path d="M' + (flip ? a + 'L' + b + 'L' + e : a + 'L' + b + 'L' + d) + 'Z" fill="' + pal[n++ % 6] + '"/>';
+      tri += '<path d="M' + (flip ? a + 'L' + e + 'L' + d : b + 'L' + e + 'L' + d) + 'Z" fill="' + pal[(n++ + 3) % 6] + '"/>';
+    }
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350"><defs><pattern id="dt" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#fff" fill-opacity=".45"/></pattern></defs>' +
+      '<rect width="800" height="350" fill="#eceee9"/><g transform="translate(300 0) scale(.625 1)">' + tri + '</g><rect x="300" width="500" height="350" fill="url(#dt)"/>' +
+      '<text x="44" y="168" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="62" font-weight="700" fill="#111">' + title + '</text>' +
+      '<text x="48" y="218" font-family="Helvetica,Arial,sans-serif" font-size="24" letter-spacing="1" fill="#111">' + en + '</text></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+  }
+  function defaultBanners() {
+    return [
+      { id: 'bn1', title: '麓商联会员权益', image: bannerArt('麓商联会员权益', 'GROW WITH CONNECT', 0), action: 'image', longImage: 'assets/member-benefits.png', link: '', active: true },
+      { id: 'bn2', title: '会员与非会员', image: bannerArt('成为联合会成员', 'JOIN US · 会员与非会员', 1), action: 'link', longImage: '', link: 'join', active: true },
+      { id: 'bn3', title: '我的年度贡献值', image: bannerArt('我的年度贡献值', 'ANNUAL CONTRIBUTION', 2), action: 'link', longImage: '', link: 'contrib', active: true },
+      { id: 'bn4', title: '三大板块 · 怎么积分', image: bannerArt('三大板块怎么积分', 'HOW TO EARN POINTS', 3), action: 'link', longImage: '', link: 'rules', active: true }
+    ];
+  }
+
   function scene(kind, title) {
     var svg = {
       lake: '<rect width="800" height="450" fill="#9fc6d6"/><circle cx="620" cy="110" r="54" fill="#f6d27a"/><path d="M0 250 L140 160 L260 230 L380 140 L520 240 L640 170 L800 250 V450 H0Z" fill="#6f8f6a"/><path d="M0 300 H800 V450 H0Z" fill="#5a93ad"/><path d="M60 330 H300 M420 360 H700 M160 400 H520" stroke="#cfe6ee" stroke-width="6" stroke-linecap="round"/>',
@@ -201,10 +233,7 @@
       staff: staff,
       academy: academy,
       content: {
-        carousel: [
-          { id: 'cs1', image: scene('lake'), title: '冬日温暖捐', sub: '选择公益项目，捐赠后上传凭证申报', link: 'charity' },
-          { id: 'cs2', image: scene('market'), title: '周末湖畔市集 · 报名中', sub: '完成整场出摊 +50 商圈共生值', link: 'tasks' }
-        ],
+        banners: defaultBanners(),
         stats: [
           { id: 'st1', label: '入驻商户', mode: 'auto', metric: 'merchants', value: '', unit: '家', note: '', link: 'about' },
           { id: 'st2', label: '公益已筹', mode: 'auto', metric: 'donation', value: '', unit: '元', note: '', link: 'charity' },
@@ -322,6 +351,12 @@
     var j = db.content && db.content.join;
     if (j && j.member) j.member = j.member.map(function (x) { return String(x).replace(/麓荟/g, '麓友'); });
     if (db.academy && db.academy.qr === undefined) db.academy.qr = ACADEMY_QR;
+    // 首页轮播图 → 首页 Banner
+    var ct = db.content;
+    if (ct && !ct.banners) {
+      ct.banners = defaultBanners().concat((ct.carousel || []).map(function (s) { return { id: s.id, title: s.title, image: s.image, action: s.link ? 'link' : 'none', longImage: '', link: s.link || '', active: true }; }));
+      delete ct.carousel;
+    }
   }
   function load() {
     if (cache) return cache;
@@ -355,7 +390,7 @@
   /* ---------- 对外 API ---------- */
   var LSL = {
     SECTIONS: SECTIONS, FORMS: FORMS, LEVELS: LEVELS, REWARD_CATS: REWARD_CATS, MEMBER_TYPES: MEMBER_TYPES, LEAD_STATUS: LEAD_STATUS,
-    STAT_METRICS: STAT_METRICS, LINKS: LINKS, ADMIN_ROLES: ADMIN_ROLES, DEMO_CODE: DEMO_CODE,
+    STAT_METRICS: STAT_METRICS, LINKS: LINKS, BANNER_ACTIONS: BANNER_ACTIONS, ADMIN_ROLES: ADMIN_ROLES, DEMO_CODE: DEMO_CODE,
     section: sectionOf, level: level, annual: annual, monthLabel: monthLabel, sameMonth: sameMonth, scene: scene, uid: uid,
     db: load, save: function () { return save(); },
     onChange: function (fn) { listeners.push(fn); },

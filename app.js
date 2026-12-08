@@ -15,7 +15,7 @@
     fxSec: { donation: '#d1499b,#c2417f,#111111', synergy: '#7b4bc4,#9b5de5,#111111', community: '#3fb39a,#2f9e8a,#111111' }, burst: ['#7b4bc4', '#d1499b', '#3fb39a', '#c7b23a', '#33352f']
   };
 
-  var state = { tab: 'home', stack: [], ys: [], from: null, scope: 'local', topic: '', bindPick: '', bindMode: 'code', leadDone: false, charityId: '' };
+  var state = { tab: 'home', stack: [], ys: [], from: null, scope: 'local', topic: '', bindPick: '', bindMode: 'code', leadDone: false, charityId: '', contribSec: '' };
   var lastSeen = { id: '', points: 0 };
   var carouselTimer = null;
 
@@ -59,7 +59,7 @@
   /* ---------- 路由 ---------- */
   var TITLES = { home: '麓商联积分', tasks: '本月可参与', mall: '积分兑换', me: '我的',
     about: '关于我们', data: '我的数据', ledger: '积分明细', claims: '我的申报', orders: '我的兑换',
-    members: '门店成员', bind: '绑定门店', join: '加入联合会', charity: '公益参与', charityItem: '公益项目', rules: '积分规则', friends: '我的商友' };
+    members: '门店成员', bind: '绑定门店', contrib: '年度贡献值', join: '加入联合会', charity: '公益参与', charityItem: '公益项目', rules: '积分规则', friends: '我的商友' };
   function view() { return state.stack.length ? state.stack[state.stack.length - 1] : state.tab; }
   // 导航：state.ys 记录二级页面栈下面每一层的滚动位置；state.from 记录从页面内跳到另一个 tab 前的位置，用于返回
   function go(tab) { state.tab = tab; state.stack = []; state.ys = []; state.from = null; render(); $page.scrollTop = 0; }
@@ -106,19 +106,38 @@
   function titleFx(l1, l2, extra) {
     return '<h1 class="hero-title"' + fxa('hero-title') + '><span class="fx-line">' + esc(l1) + '</span><span class="fx-line">' + esc(l2) + (extra || '') + '</span></h1>';
   }
+  // 首屏：Banner 轮播（后台「Banner 管理」维护）+ 积分卡
   function hero(c) {
-    var h = '<section class="hero hero-delaunay">';
-    h += '<div class="dl-head"><span>LUSHANG</span><span>(00) POINTS CLUB · ' + esc(LSL.monthLabel(Date.now())) + '</span></div>';
-    h += '<div class="dl-art"><canvas class="mesh"></canvas><i class="halftone"></i></div>';
-    h += titleFx('麓商联', '积分圈');
-    h += '<p class="dl-en">GROW WITH CONNECT</p>';
-    h += '<p class="dl-copy">像德劳内三角网一样，每多一个点的连接，就多生出一个新的面。商户、社区与公益，在这里彼此连接。</p>';
-    // 会员入口：点击进入联合会简介 + 入会申请
-    h += '<button class="dl-ring" data-push="join" aria-label="成为麓客商业与机构联合会成员"><svg viewBox="0 0 100 100"><defs><path id="ringPath" d="M50 50m-41 0a41 41 0 1 1 82 0a41 41 0 1 1-82 0"/></defs><text textLength="252" lengthAdjust="spacing"><textPath href="#ringPath">成为麓客商业与机构联合会成员吧 · JOIN US · </textPath></text></svg><span>去加入 ↗</span></button>';
+    var h = '<section class="hero hero-banner">';
+    h += bannerCarousel();
     h += c && c.merchant ? pointsCard(c) : guestCard(c);
     h += memberCompare(c);
     return h + '</section>';
   }
+  function bannerCarousel() {
+    var bs = LSL.db().content.banners.filter(function (b) { return b.active && b.image; });
+    if (!bs.length) return '';
+    return '<div class="carousel banner" id="carousel"><div class="slides">' + bs.map(function (b) {
+      return '<button class="slide" data-banner="' + b.id + '"' + (b.action === 'none' ? ' tabindex="-1"' : '') + '><img src="' + b.image + '" alt="' + esc(b.title || '') + '" /></button>';
+    }).join('') + '</div>' + (bs.length > 1 ? '<div class="cdots">' + bs.map(function (b, i) { return '<i class="' + (i ? '' : 'on') + '"></i>'; }).join('') + '</div>' : '') + '</div>';
+  }
+  // Banner 点击：无 / 放大长图 / 链接跳转（站内页面或外部链接）
+  function openBanner(id) {
+    var b = LSL.db().content.banners.filter(function (x) { return x.id === id; })[0];
+    if (!b || b.action === 'none') return;
+    if (b.action === 'image') return b.longImage ? openLong(b.longImage, b.title) : null;
+    if (/^(https?:|weixin:)/.test(b.link || '')) { window.location.href = b.link; return; }
+    link(b.link);
+  }
+  // 全屏查看长图（img 直出，微信内可长按识别 / 保存）
+  function openLong(src, title) {
+    var mask = document.createElement('div');
+    mask.className = 'mask long-mask';
+    mask.innerHTML = '<div class="long-view"><div class="long-head"><b>' + esc(title || '') + '</b><button class="x" data-close aria-label="关闭">×</button></div><div class="long-body"><img src="' + esc(src) + '" alt="' + esc(title || '') + '" /></div></div>';
+    mask.addEventListener('click', function (e) { if (e.target === mask || e.target.hasAttribute('data-close')) mask.remove(); });
+    $screen.appendChild(mask);
+  }
+
   // 首屏：会员与非会员的区别 + 入会入口
   function memberCompare(c) {
     var j = LSL.db().content.join, m = c && c.merchant;
@@ -211,14 +230,8 @@
     if (!R.confirmed) h += '<p class="mono rule-note">试行分值，以最终确认规则为准</p>';
     h += '</section>';
 
-    // 轮播 + 统计数据（后移）
-    var cs = db.content.carousel;
-    h += '<section class="block">' + secHead(++n, N, '近期动态', 'NEWS');
-    if (cs.length) {
-      h += '<div class="carousel rv" id="carousel"><div class="slides">' + cs.map(function (s) {
-        return '<div class="slide" data-link="' + esc(s.link) + '"><img src="' + s.image + '" alt="" /><div class="cap"><b>' + esc(s.title) + '</b><small>' + esc(s.sub) + '</small></div></div>';
-      }).join('') + '</div><div class="cdots">' + cs.map(function (s, i) { return '<i class="' + (i ? '' : 'on') + '"></i>'; }).join('') + '</div></div>';
-    }
+    // 统计数据（后移）
+    h += '<section class="block">' + secHead(++n, N, '数据一览', 'DATA');
     h += '<div class="stats3">' + db.content.stats.map(function (st) {
       var v = LSL.statValue(st);
       return '<button class="stat rv" data-link="' + esc(st.link) + '">' + fxNum('num', esc(v), 'stat-' + st.id + '-' + v) + '<span class="unit">' + esc(st.unit) + '</span><span class="lbl">' + esc(st.label) + (st.link ? '<i>›</i>' : '') + '</span><span class="src">' + esc(LSL.statNote(st)) + '</span></button>';
@@ -408,6 +421,23 @@
   }
 
   function listPage(title, rows, empty) { return '<h2 class="sec-title"><span class="marker">' + title + '</span></h2>' + (rows.length ? '<ul class="ledger">' + rows.join('') + '</ul>' : '<div class="empty">' + empty + '</div>'); }
+  // 年度贡献值：三大板块构成 + 本年度获得明细（可按板块筛选）
+  function viewContrib(c) {
+    if (!c || !c.merchant) return needStoreHTML();
+    var m = c.merchant, annual = LSL.annual(m), lv = LSL.level(annual), sec = state.contribSec;
+    var y0 = new Date(new Date().getFullYear(), 0, 1).getTime();
+    var rows = LSL.ledgerOf(m.id).filter(function (r) { return r.type === 'earn' && r.section && r.createdAt >= y0 && (!sec || r.section === sec); });
+    var h = '<div class="mono" style="margin-bottom:6px">ANNUAL · ' + esc(m.name) + '</div><h2 class="sec-title"><span class="marker">年度贡献值</span></h2>';
+    h += '<div class="contrib-total rv">' + fxNum('num', fmtNum(annual), 'annual-' + m.id + '-' + annual) + '<span class="heavy">分</span><span class="mono">= 三大板块之和 · ' + esc(lv.cur.name) + '</span></div>';
+    h += '<div class="bar rv" style="height:16px">' + LSL.SECTIONS.map(function (s) { return annual ? '<i class="' + s.key + '" style="--w:' + (m.sections[s.key] / annual * 100) + '%"></i>' : ''; }).join('') + '</div>';
+    h += '<div class="contrib-rows">' + LSL.SECTIONS.map(function (s) {
+      var v = m.sections[s.key] || 0;
+      return '<button class="contrib-row rv' + (sec === s.key ? ' on' : '') + '" data-csec="' + (sec === s.key ? '' : s.key) + '"><i class="dot ' + s.key + '"></i><span class="nm">' + s.name + ' <span class="en">' + s.en + '</span></span>' + fxNum('num', v, 'sec-' + m.id + '-' + s.key + '-' + v, s.key) + '</button>';
+    }).join('') + '</div><p class="mono" style="margin-top:10px;letter-spacing:.08em">兑换只扣可用积分，年度贡献值不扣减 · ' + (lv.next ? '距「' + esc(lv.next.name) + '」还差 ' + (lv.next.min - annual) + ' 分' : '已达最高等级') + '</p>';
+    h += '<section class="block">' + secHead(1, 1, (sec ? LSL.SECTIONS.filter(function (s) { return s.key === sec; })[0].name : '全部') + '明细', sec ? '<a data-csec="">看全部 →</a>' : rows.length + ' 条');
+    h += rows.length ? '<ul class="ledger">' + rows.map(ledgerRow).join('') + '</ul>' : '<div class="empty">本年度暂无记录</div>';
+    return h + '<button class="btn ghost block" style="margin-top:14px" data-push="rules">三大板块怎么积分 →</button></section>';
+  }
   function viewLedger(c) {
     if (!c || !c.merchant) return needStoreHTML();
     return listPage('积分明细', LSL.ledgerOf(c.merchant.id).map(ledgerRow), '暂无积分记录');
@@ -512,7 +542,7 @@
 
   var VIEWS = { home: viewHome, tasks: viewTasks, mall: viewMall, me: viewMe, about: viewAbout, data: viewData,
     ledger: viewLedger, claims: viewClaims, orders: viewOrders, members: viewMembers, bind: viewBind,
-    join: viewJoin, charity: viewCharity, charityItem: viewCharityItem, rules: viewRules, friends: viewFriends };
+    join: viewJoin, charity: viewCharity, charityItem: viewCharityItem, rules: viewRules, friends: viewFriends, contrib: viewContrib };
 
   /* ---------- 轮播 ---------- */
   function setupCarousel() {
@@ -716,6 +746,7 @@
   function link(to) {
     if (!to) return;
     if (to === 'data') return need(function () { push('data'); });
+    if (to === 'contrib') { state.contribSec = ''; return need(function () { push('contrib'); }); }
     if (to === 'academy') return openAcademy();
     if (VIEWS[to] && ['home', 'tasks', 'mall', 'me'].indexOf(to) < 0) return push(to);
     goFrom(to);
@@ -723,9 +754,11 @@
   $tabbar.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) go(b.getAttribute('data-tab')); });
   $back.addEventListener('click', back);
   $page.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-lead-again]');
+    var t = e.target.closest('[data-banner],[data-csec],[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-lead-again]');
     if (!t || !$page.contains(t)) return;
     var d = t.dataset;
+    if (d.banner) return openBanner(d.banner);
+    if (d.csec !== undefined) { state.contribSec = d.csec; var y = $page.scrollTop; render({ quiet: true }); $page.scrollTop = y; return; }
     if (d.go) { if (d.scope) state.scope = d.scope; return goFrom(d.go); }
     if (d.push) { if (d.push === 'join') state.leadDone = false; return d.push === 'bind' ? (state.bindPick = '', state.bindMode = 'code', need0(function () { push('bind'); })) : push(d.push); }
     if (d.link !== undefined) return link(d.link);

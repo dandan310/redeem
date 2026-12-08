@@ -5,7 +5,7 @@
   var $root = document.getElementById('root');
   var $side, $main;
   var cur = (location.hash || '#review').slice(1);
-  var tabs = { content: 'carousel', leads: 'all' };
+  var tabs = { content: 'stats', leads: 'all' };
 
   var MENU = [
     { grp: '业务' },
@@ -18,6 +18,7 @@
     { key: 'orders', name: '兑换订单', en: 'ORDERS' },
     { key: 'academy', name: '商学院', en: 'ACADEMY' },
     { grp: '内容' },
+    { key: 'banners', name: 'Banner 管理', en: 'BANNERS' },
     { key: 'content', name: '内容管理', en: 'CONTENT' },
     { key: 'staff', name: '工作人员', en: 'STAFF' },
     { key: 'leads', name: '入会申请', en: 'JOIN' },
@@ -83,23 +84,24 @@
   }
   function distOpts() { return LSL.db().districts.map(function (d) { return { v: d.id, t: d.name + (d.active ? '' : '（停用）') }; }); }
   function upload(label, name, val, wide) {
-    return '<label class="field"><span>' + label + '</span><label class="upload" data-upload="' + name + '" data-wide="' + (wide ? 1 : 0) + '"><input type="file" accept="image/*" hidden /><input type="hidden" name="' + name + '" value="' + esc(val || '') + '" /><span>' + (val ? '<img src="' + val + '" alt="" />点击更换' : '＋ 点击上传图片') + '</span></label></label>';
+    return '<label class="field"><span>' + label + '</span><label class="upload" data-upload="' + name + '" data-wide="' + (wide === 'long' ? 'long' : wide ? 1 : 0) + '"><input type="file" accept="image/*" hidden /><input type="hidden" name="' + name + '" value="' + esc(val || '') + '" /><span>' + (val ? '<img src="' + val + '" alt="" />点击更换' : '＋ 点击上传图片') + '</span></label></label>';
   }
   function bindUploads(root) {
     root.querySelectorAll('[data-upload]').forEach(function (box) {
       var f = box.querySelector('input[type=file]');
       f.addEventListener('change', function () {
         var file = f.files[0]; if (!file) return;
-        compress(file, box.dataset.wide === '1' ? 960 : 480, function (d) { box.querySelector('input[type=hidden]').value = d; box.querySelector('span').innerHTML = '<img src="' + d + '" alt="" />点击更换'; });
+        // 长图只限制宽度（900px），保证放大查看时文字清晰；其余按长边压缩
+        compress(file, box.dataset.wide === 'long' ? 900 : box.dataset.wide === '1' ? 960 : 480, function (d) { box.querySelector('input[type=hidden]').value = d; box.querySelector('span').innerHTML = '<img src="' + d + '" alt="" />点击更换'; }, box.dataset.wide === 'long');
       });
     });
   }
-  function compress(file, max, cb) {
+  function compress(file, max, cb, byWidth) {
     var rd = new FileReader();
     rd.onload = function () {
       var im = new Image();
       im.onload = function () {
-        var k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+        var k = Math.min(1, max / (byWidth ? im.width : Math.max(im.width, im.height))), cv = document.createElement('canvas');
         cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
         cb(cv.toDataURL('image/jpeg', 0.72));
       };
@@ -331,15 +333,8 @@
   /* ---------- 内容管理 ---------- */
   function vContent() {
     var db = LSL.db(), ct = db.content;
-    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['carousel', '轮播图'], ['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['follow', '关注二维码'], ['about', '关于我们']]);
-    if (tabs.content === 'carousel') {
-      h += '<div class="a-sub">首页轮播图 <button class="btn sm" data-slide-edit="">＋ 新增轮播图</button></div>';
-      h += '<table class="tbl rv"><tr><th>图片</th><th>标题</th><th>副标题</th><th>点击跳转</th><th>排序</th><th>操作</th></tr>' + ct.carousel.map(function (s, i) {
-        return '<tr><td><img class="thumb wide" src="' + s.image + '" data-view alt="" /></td><td><b>' + esc(s.title) + '</b></td><td><small>' + esc(s.sub) + '</small></td><td>' + esc(LSL.LINKS[s.link] || '—') + '</td>' +
-          '<td><div class="ops"><button class="btn sm ghost" data-move="content.carousel:' + s.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-move="content.carousel:' + s.id + ':1"' + (i < ct.carousel.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
-          '<td><div class="ops"><button class="btn sm green" data-slide-edit="' + s.id + '">编辑</button><button class="btn sm ghost" data-del="content.carousel:' + s.id + '">删除</button></div></td></tr>';
-      }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">首页靠后位置展示 · 建议尺寸 16:9（如 1600×900），上传后自动压缩</p>';
-    } else if (tabs.content === 'stats') {
+    var h = head('内容管理', '商户端首页与各页面内容') + tabBar('content', [['stats', '首页统计数据'], ['rules', '积分规则'], ['join', '入会介绍'], ['friends', '我的商友'], ['follow', '关注二维码'], ['about', '关于我们']]);
+    if (tabs.content === 'stats') {
       h += '<div class="a-sub">首页三项统计数据</div><form id="statsForm" class="card rv">';
       h += '<table class="tbl" style="border:0"><tr><th>名称</th><th>数据来源</th><th>自动统计项</th><th>手动数值</th><th>单位</th><th>统计口径（商户端显示）</th><th>点击跳转</th><th>当前显示</th></tr>' + ct.stats.map(function (s, i) {
         return '<tr><td><input class="inline" style="width:100px" name="label' + i + '" value="' + esc(s.label) + '" /></td>' +
@@ -523,7 +518,7 @@
       });
   }
 
-  var VIEWS = { review: vReview, merchants: vMerchants, districts: vDistricts, tasks: vTasks, charity: vCharity, rewards: vRewards, orders: vOrders, academy: vAcademy, content: vContent, staff: vStaff, leads: vLeads, stats: vStats, users: vUsers };
+  var VIEWS = { banners: vBanners, review: vReview, merchants: vMerchants, districts: vDistricts, tasks: vTasks, charity: vCharity, rewards: vRewards, orders: vOrders, academy: vAcademy, content: vContent, staff: vStaff, leads: vLeads, stats: vStats, users: vUsers };
 
   /* ---------- 编辑弹窗 ---------- */
   function editTask(id) {
@@ -600,14 +595,49 @@
     modal(id ? '编辑商友' : '新增商友', field('品牌名称', 'name', f.name, 'text', 'required') + field('英文标签', 'tag', f.tag, 'text', 'placeholder="如 SPONSOR / PARTNER / VENUE"'),
       function (fd) { LSL.upsert('content.friends', { id: id || undefined, name: fd.get('name'), tag: String(fd.get('tag') || '').toUpperCase() }); LSL.log((id ? '编辑' : '新增') + '商友：' + fd.get('name')); toast('已保存'); });
   }
-  function editSlide(id) {
-    var s = id ? LSL.db().content.carousel.filter(function (x) { return x.id === id; })[0] : { image: '', title: '', sub: '', link: 'tasks' };
-    modal(id ? '编辑轮播图' : '新增轮播图', upload('图片（16:9）', 'image', s.image, true) + field('标题', 'title', s.title, 'text', 'required') + field('副标题', 'sub', s.sub) + select('点击跳转', 'link', linkOpts, s.link),
+  function editBanner(id) {
+    var list = LSL.db().content.banners;
+    var b = id ? list.filter(function (x) { return x.id === id; })[0] : { title: '', image: '', action: 'link', longImage: '', link: 'tasks', active: true };
+    var isUrl = /^(https?:|weixin:)/.test(b.link || '');
+    var pages = linkOpts.filter(function (o) { return o.v; }).concat([{ v: 'url', t: '外部链接（填写下方地址）' }]);
+    var actOpts = Object.keys(LSL.BANNER_ACTIONS).map(function (k) { return { v: k, t: LSL.BANNER_ACTIONS[k] }; });
+    modal(id ? '编辑 Banner' : '新增 Banner',
+      upload('Banner 图片（建议 16:7，如 1600×700）', 'image', b.image, true) + field('名称（后台识别 / 无障碍描述）', 'title', b.title, 'text', 'required') +
+      select('点击后的动作', 'action', actOpts, b.action) +
+      '<div class="bn-opt" data-for="image">' + upload('长图（放大查看，可上传竖版长图）', 'longImage', b.longImage, 'long') + '</div>' +
+      '<div class="bn-opt" data-for="link"><div class="row">' + select('跳转到', 'page', pages, isUrl ? 'url' : (b.link || 'tasks')) + field('外部链接地址', 'url', isUrl ? b.link : '', 'text', 'placeholder="https://..."') + '</div></div>',
       function (fd) {
-        if (!fd.get('image')) { toast('请上传图片'); return false; }
-        LSL.upsert('content.carousel', { id: id || undefined, image: fd.get('image'), title: fd.get('title'), sub: fd.get('sub'), link: fd.get('link') });
-        LSL.log((id ? '编辑' : '新增') + '轮播图：' + fd.get('title')); toast('已保存');
+        var act = fd.get('action'), page = fd.get('page'), url = String(fd.get('url') || '').trim();
+        if (!fd.get('image')) { toast('请上传 Banner 图片'); return false; }
+        if (act === 'image' && !fd.get('longImage')) { toast('请上传长图'); return false; }
+        if (act === 'link' && page === 'url' && !/^(https?:|weixin:)/.test(url)) { toast('请填写 https:// 开头的链接'); return false; }
+        LSL.upsert('content.banners', { id: id || undefined, title: fd.get('title'), image: fd.get('image'), action: act, longImage: fd.get('longImage') || '', link: act === 'link' ? (page === 'url' ? url : page) : '', active: id ? b.active : true });
+        LSL.log((id ? '编辑' : '新增') + ' Banner：' + fd.get('title')); toast('已保存');
       });
+    bannerOpts();
+  }
+  // 按「点击后的动作」显示对应的设置项
+  function bannerOpts() {
+    var f = document.querySelector('.a-modal form'); if (!f || !f.querySelector('.bn-opt')) return;
+    var sel = f.querySelector('select[name=action]');
+    function sync() { f.querySelectorAll('.bn-opt').forEach(function (el) { el.style.display = el.getAttribute('data-for') === sel.value ? '' : 'none'; }); }
+    sel.addEventListener('change', sync); sync();
+  }
+  function bannerDesc(b) {
+    if (b.action === 'image') return '放大长图';
+    if (b.action === 'link') return '跳转：' + (/^(https?:|weixin:)/.test(b.link) ? b.link : (LSL.LINKS[b.link] || b.link || '—'));
+    return '无';
+  }
+  function vBanners() {
+    var list = LSL.db().content.banners;
+    var h = head('Banner 管理', '商户端首页最上方轮播') + '<div class="a-sub">首页 Banner <button class="btn sm" data-banner-edit="">＋ 新增 Banner</button></div>';
+    h += '<table class="tbl rv"><tr><th>图片</th><th>名称</th><th>点击后的动作</th><th>状态</th><th>排序</th><th>操作</th></tr>' + list.map(function (b, i) {
+      return '<tr><td><img class="thumb wide" src="' + b.image + '" data-view alt="" /></td><td><b>' + esc(b.title) + '</b></td><td><small>' + esc(bannerDesc(b)) + '</small>' + (b.action === 'image' && b.longImage ? '<br><img class="thumb" src="' + b.longImage + '" data-view alt="" />' : '') + '</td>' +
+        '<td><span class="status ' + (b.active ? 'active' : 'off') + '">' + (b.active ? '展示中' : '已下线') + '</span></td>' +
+        '<td><div class="ops"><button class="btn sm ghost" data-move="content.banners:' + b.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-move="content.banners:' + b.id + ':1"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
+        '<td><div class="ops"><button class="btn sm green" data-banner-edit="' + b.id + '">编辑</button><button class="btn sm ghost" data-toggle="content.banners:' + b.id + '">' + (b.active ? '下线' : '上线') + '</button><button class="btn sm ghost" data-del="content.banners:' + b.id + '">删除</button></div></td></tr>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">按排序从左到右轮播 · 点击动作：无 / 放大长图 / 链接跳转（站内页面或外部链接）· 上传后自动压缩</p>';
+    return h;
   }
   function editStaff(id) {
     var list = LSL.db().staff;
@@ -656,7 +686,7 @@
     else if (d.taskEdit !== undefined) return editTask(d.taskEdit);
     else if (d.rewardEdit !== undefined) return editReward(d.rewardEdit);
     else if (d.courseEdit !== undefined) return editCourse(d.courseEdit);
-    else if (d.slideEdit !== undefined) return editSlide(d.slideEdit);
+    else if (d.bannerEdit !== undefined) return editBanner(d.bannerEdit);
     else if (d.staffEdit !== undefined) return editStaff(d.staffEdit);
     else if (d.topicEdit !== undefined) return editTopic(d.topicEdit);
     else if (d.toggle) { p = d.toggle.split(':'); var arr = p[0].split('.').reduce(function (o, k) { return o[k]; }, LSL.db()); var it = arr.filter(function (x) { return x.id === p[1]; })[0]; LSL.upsert(p[0], { id: it.id, active: !it.active }); }
