@@ -670,13 +670,13 @@
   }
   function vBanners() {
     var list = LSL.db().content.banners;
-    var h = head('Banner 管理', '商户端首页最上方轮播') + '<div class="a-sub">首页 Banner <button class="btn sm" data-banner-edit="">＋ 新增 Banner</button></div>';
+    var h = head('Banner 管理', '商户端首页最上方轮播的第 2 页起') + '<p style="margin:0 0 12px;font-size:13px;color:var(--muted)">第 1 页固定为「动态首屏」（流动三角网 + 粒子汇聚标题「麓商联 / 积分圈」+ 去参与按钮），写在代码里，不在此处管理；下方 Banner 依次排在第 2 页之后。</p>' + '<div class="a-sub">首页 Banner <button class="btn sm" data-banner-edit="">＋ 新增 Banner</button></div>';
     h += '<table class="tbl rv"><tr><th>图片</th><th>名称</th><th>点击后的动作</th><th>状态</th><th>排序</th><th>操作</th></tr>' + list.map(function (b, i) {
       return '<tr><td><img class="thumb wide" src="' + b.image + '" data-view alt="" /></td><td><b>' + esc(b.title) + '</b></td><td><small>' + esc(bannerDesc(b)) + '</small>' + (b.action === 'image' && b.longImage ? '<br><img class="thumb" src="' + b.longImage + '" data-view alt="" />' : '') + '</td>' +
         '<td><span class="status ' + (b.active ? 'active' : 'off') + '">' + (b.active ? '展示中' : '已下线') + '</span></td>' +
         '<td><div class="ops"><button class="btn sm ghost" data-move="content.banners:' + b.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-move="content.banners:' + b.id + ':1"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
         '<td><div class="ops"><button class="btn sm green" data-banner-edit="' + b.id + '">编辑</button><button class="btn sm ghost" data-toggle="content.banners:' + b.id + '">' + (b.active ? '下线' : '上线') + '</button><button class="btn sm ghost" data-del="content.banners:' + b.id + '">删除</button></div></td></tr>';
-    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">按排序从左到右轮播 · 点击动作：无 / 放大长图 / 链接跳转（站内页面或外部链接）· 上传后自动压缩</p>';
+    }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.08em">第 1 页动态首屏之后，按排序从左到右轮播 · 点击动作：无 / 放大长图 / 链接跳转（站内页面或外部链接）· 上传后自动压缩</p>';
     return h;
   }
   function editStaff(id) {

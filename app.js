@@ -91,7 +91,7 @@
     $tabbar.style.display = sub ? 'none' : '';
     $back.style.display = sub || state.from ? 'block' : 'none';
     Array.prototype.forEach.call($tabbar.children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === state.tab); });
-    if (carouselTimer) { clearInterval(carouselTimer); carouselTimer = null; }
+    if (carouselTimer) { clearTimeout(carouselTimer); carouselTimer = null; }
     $page.innerHTML = VIEWS[v](c);
     LSLFX.run($page, { instant: !!opts.quiet });
     setupCarousel();
@@ -119,12 +119,22 @@
     h += c && c.merchant ? pointsCard(c) : guestCard(c);
     return h + '</section>';
   }
+  // 第一页固定为动态首屏（流动三角网 + 粒子汇聚标题 + 旋转环形按钮），写死在代码里；后台 Banner 从第二页起
+  function heroSlide() {
+    var h = '<div class="slide hero-slide" tabindex="-1">';
+    h += '<div class="dl-head"><span>LUSHANG</span><span>(00) POINTS CLUB · ' + esc(LSL.monthLabel(Date.now())) + '</span></div>';
+    h += '<div class="dl-art"><canvas class="mesh"></canvas><i class="halftone"></i></div>';
+    h += titleFx('麓商联', '积分圈');
+    h += '<p class="dl-en">GROW WITH CONNECT</p>';
+    h += '<p class="dl-copy">像德劳内三角网一样，每多一个点的连接，就多生出一个新的面。商户、社区与公益，在这里彼此连接。</p>';
+    h += '<button class="dl-ring" data-go="tasks" aria-label="去参与"><svg viewBox="0 0 100 100"><defs><path id="ringPath" d="M50 50m-41 0a41 41 0 1 1 82 0a41 41 0 1 1-82 0"/></defs><text><textPath href="#ringPath">Let\'s connect and grow together · 一起连接 · 一起生长 · </textPath></text></svg><span>去参与 ↗</span></button>';
+    return h + '</div>';
+  }
   function bannerCarousel() {
     var bs = LSL.db().content.banners.filter(function (b) { return b.active && b.image; });
-    if (!bs.length) return '';
-    return '<div class="carousel banner" id="carousel"><div class="slides">' + bs.map(function (b) {
+    return '<div class="carousel banner" id="carousel"><div class="slides">' + heroSlide() + bs.map(function (b) {
       return '<button class="slide" data-banner="' + b.id + '"' + (b.action === 'none' ? ' tabindex="-1"' : '') + '><img src="' + b.image + '" alt="' + esc(b.title || '') + '" /></button>';
-    }).join('') + '</div>' + (bs.length > 1 ? '<div class="cdots">' + bs.map(function (b, i) { return '<i class="' + (i ? '' : 'on') + '"></i>'; }).join('') + '</div>' : '') + '</div>';
+    }).join('') + '</div>' + (bs.length ? '<div class="cdots"><i class="on"></i>' + bs.map(function () { return '<i></i>'; }).join('') + '</div>' : '') + '</div>';
   }
   // Banner 点击：无 / 放大长图 / 链接跳转（站内页面或外部链接）
   function openBanner(id) {
@@ -560,11 +570,21 @@
     el.style.height = Math.round(Math.max(w * 7 / 16, Math.min(w, el.offsetHeight + room))) + 'px';
   }
   window.addEventListener('resize', function () { if (view() === 'home') fitBanner(); });
+  // 动态首屏停留更久（粒子汇聚约 2.6 秒），其余 Banner 4 秒；切回第一页时标题重新汇聚，离开时三角网暂停
   function setupCarousel() {
     var el = document.getElementById('carousel'); if (!el) return;
     var slides = el.querySelector('.slides'), dots = el.querySelectorAll('.cdots i'), n = dots.length, i = 0, x0 = null;
-    function show(k) { i = (k + n) % n; slides.style.transform = 'translateX(' + (-i * 100) + '%)'; Array.prototype.forEach.call(dots, function (d, j) { d.classList.toggle('on', j === i); }); }
-    if (n > 1) carouselTimer = setInterval(function () { show(i + 1); }, 4000);
+    var mesh = el.querySelector('.hero-slide canvas.mesh'), title = el.querySelector('.hero-slide .hero-title');
+    function next() { if (carouselTimer) clearTimeout(carouselTimer); carouselTimer = n > 1 ? setTimeout(function () { show(i + 1); }, i === 0 ? 7000 : 4000) : null; }
+    function show(k) {
+      var prev = i;
+      i = (k + n) % n; slides.style.transform = 'translateX(' + (-i * 100) + '%)';
+      Array.prototype.forEach.call(dots, function (d, j) { d.classList.toggle('on', j === i); });
+      if (mesh) mesh.__hidden = i !== 0;
+      if (i === 0 && prev !== 0 && title) LSLFX.replay(title);
+      next();
+    }
+    next();
     el.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
     el.addEventListener('touchend', function (e) { if (x0 === null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1)); x0 = null; });
   }
@@ -590,6 +610,7 @@
     }
     function draw(t) {
       if (!cv.isConnected) return;
+      if (cv.__hidden) return requestAnimationFrame(draw);
       var P = pts.map(function (q) { return { x: q.bx + Math.sin(t / 1900 + q.ph) * q.amp, y: q.by + Math.cos(t / 2300 + q.ph) * q.amp }; });
       ctx.clearRect(0, 0, w, h);
       for (var r = 0; r < R; r++) for (var c = 0; c < C; c++) {

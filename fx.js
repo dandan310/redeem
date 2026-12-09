@@ -27,7 +27,7 @@
     if (!el || el.__fx) return;
     el.__fx = true;
     var key = el.getAttribute('data-fx-key');
-    if (reduce || (key && played[key])) return done(el);
+    if (reduce || (key && played[key] && !opts.force)) return done(el);
     if (key) played[key] = true;
 
     var dpr = Math.min(global.devicePixelRatio || 1, 2);
@@ -206,7 +206,16 @@
     })(performance.now());
   }
 
-  global.LSLFX = { particleTitle: particleTitle, run: run, reveal: reveal, burst: burst,
+  // 重新播放一次汇聚（例如轮播切回该页时）
+  function replay(el) {
+    if (reduce || !el || el.classList.contains('fx-run') && !el.classList.contains('fx-done')) return;
+    Array.prototype.forEach.call(el.querySelectorAll('.fx-canvas'), function (c) { c.remove(); });
+    el.classList.remove('fx-done', 'fx-run');
+    el.__fx = false;
+    particleTitle(el, { force: true });
+  }
+
+  global.LSLFX = { particleTitle: particleTitle, run: run, reveal: reveal, burst: burst, replay: replay,
     setShape: function (s) { shape = s || 'dot'; },
     reset: function () { played = {}; } };
 })(window);

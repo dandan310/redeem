@@ -121,6 +121,29 @@
 .carousel.banner .cdots { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); }
 .carousel.banner .cdots i { background: rgba(17, 17, 17, .25); }
 .carousel.banner .cdots i.on { background: #111; }
+/* 轮播第一页：动态首屏（写死），尺寸随 Banner 高度用容器单位缩放 */
+.carousel.banner .hero-slide { cursor: default; overflow: hidden; isolation: isolate; background: #eeefeb; color: #111; container-type: size; text-align: left; }
+.hero-slide .dl-head { position: absolute; top: 4cqh; left: 4cqw; right: 4cqw; display: flex; justify-content: space-between; font-size: 9px; letter-spacing: .22em; font-family: var(--f-mono); z-index: 1; white-space: nowrap; }
+.hero-slide .dl-art { position: absolute; top: 12cqh; left: 30cqw; right: 0; height: 62cqh; z-index: 0; overflow: hidden; animation: dl-fadein 1.2s ease both; }
+.hero-slide .dl-art canvas { width: 100%; height: 100%; display: block; }
+.hero-slide .halftone { position: absolute; inset: 0; background: radial-gradient(rgba(255, 255, 255, .26) .8px, transparent 1.3px) 0 0 / 4px 4px; }
+.hero-slide .hero-title { position: absolute; left: 4cqw; top: 17cqh; margin: 0; z-index: 1; font-size: min(17cqh, 15cqw); font-weight: 400; line-height: 1.04; letter-spacing: .02em; color: #111; }
+.hero-slide .dl-en { position: absolute; left: 4cqw; top: 54cqh; margin: 0; z-index: 1; font-size: min(6.4cqh, 5.8cqw); letter-spacing: .01em; white-space: nowrap; }
+.hero-slide .dl-copy { position: absolute; right: 4cqw; bottom: 7cqh; width: 50cqw; margin: 0; z-index: 1; font-size: max(9px, min(3.3cqh, 3.3cqw)); line-height: 1.75; padding: 1.6cqh 2.4cqw; background: rgba(240, 241, 238, .9); }
+.hero-slide .dl-ring { position: absolute; left: 3cqw; bottom: 4cqh; width: 32cqh; height: 32cqh; padding: 0; border: 0; background: none; z-index: 1; cursor: pointer; }
+.hero-slide .dl-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: dl-spin 18s linear infinite; overflow: visible; }
+.hero-slide .dl-ring text { font-size: 8.6px; letter-spacing: 1.2px; fill: #111; font-family: var(--f-mono); }
+.hero-slide .dl-ring span { position: absolute; inset: 18%; border-radius: 50%; background: #33352f; color: #f0f1ee; display: flex; align-items: center; justify-content: center; font-size: max(10px, 3.6cqh); letter-spacing: .06em; transition: transform .2s; white-space: nowrap; }
+.hero-slide .dl-ring:active span { transform: scale(.94); }
+@container (max-height: 230px) {
+  .hero-slide .dl-copy { width: 46cqw; line-height: 1.55; }
+}
+@container (max-height: 180px) {
+  .hero-slide .dl-copy { display: none; }
+}
+@keyframes dl-fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hero-slide .dl-ring svg { animation: none; } }
 [data-theme="delaunay"] .hero-banner .store-line { margin-top: 0; border-top: 1px dashed #111; }
 [data-theme="delaunay"] .hero-banner .guest-card { margin-top: 0; }
 /* 长图全屏查看 */
