@@ -147,6 +147,12 @@
 [data-theme="delaunay"] .hero-banner .guest-card { margin-top: 0; }
 /* 长图全屏查看 */
 .long-mask { align-items: stretch; }
+/* 海报浮层：背后页面模糊可见，海报居中浮起 */
+.poster-mask { align-items: center; justify-content: center; background: rgba(20, 21, 18, .28); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.poster-view { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-height: 100%; padding: 24px 22px; overflow-y: auto; -webkit-overflow-scrolling: touch; animation: poster-in .28s cubic-bezier(.2, .8, .2, 1); }
+.poster-view img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .28); -webkit-touch-callout: default; }
+.poster-x { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .8); background: rgba(0, 0, 0, .35); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+@keyframes poster-in { from { opacity: 0; transform: scale(.94); } }
 .long-view { width: 100%; display: flex; flex-direction: column; background: #fff; animation: up .25s ease; }
 .long-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #e3e4df; }
 .long-mask { top: 44px; } /* 演示手机框：让出状态栏 */

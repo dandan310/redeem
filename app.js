@@ -143,6 +143,14 @@
     if (/^(https?:|weixin:)/.test(b.link || '')) { window.location.href = b.link; return; }
     link(b.link);
   }
+  // 海报浮层：图片浮在页面上方，背后页面模糊但可见；点空白处或 × 关闭（img 直出，微信内可长按识别）
+  function openPoster(src, title) {
+    var mask = document.createElement('div');
+    mask.className = 'mask poster-mask';
+    mask.innerHTML = '<div class="poster-view"><img src="' + esc(src) + '" alt="' + esc(title || '') + '" /><button class="poster-x" data-close aria-label="关闭">×</button></div>';
+    mask.addEventListener('click', function (e) { if (e.target === mask || e.target.classList.contains('poster-view') || e.target.hasAttribute('data-close')) mask.remove(); });
+    $screen.appendChild(mask);
+  }
   // 全屏查看长图（img 直出，微信内可长按识别 / 保存）
   function openLong(src, title) {
     var mask = document.createElement('div');
@@ -717,7 +725,7 @@
   // 商学院：后台上传了海报就直接弹出海报（img 直出，微信内可长按识别海报上的小程序码）；否则显示报名说明 + 小程序码
   function openAcademy() {
     var ac = LSL.db().academy, link = ac.link || '', qr = ac.qr || '';
-    if (ac.poster) return openLong(ac.poster, '麓商联商学院');
+    if (ac.poster) return openPoster(ac.poster, '麓商联商学院');
     var isUrl = /^(https?:|weixin:)/.test(link);
     // 小程序码必须用 <img> 直接展示，微信内才能长按识别
     sheet('商学院报名', '<p style="font-size:13px;line-height:1.8">商学院课程统一在<b>麓客+</b>小程序报名，最新课程以小程序为准。上完课后，运营人员按到场名单在后台发放商圈共生值。</p>' +
