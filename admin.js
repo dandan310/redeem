@@ -316,7 +316,7 @@
   /* ---------- 商学院：报名在麓客+小程序，后台按到场名单发分 ---------- */
   function vAcademy() {
     var ac = LSL.db().academy, h = head('商学院', '报名在麓客+小程序');
-    h += '<div class="a-sub">报名入口</div><form id="academyForm" class="card rv">' + upload('麓客+小程序码（商户端「商学院」入口展示，微信内长按识别直接进入）', 'qr', ac.qr) +
+    h += '<div class="a-sub">报名入口</div><form id="academyForm" class="card rv">' + upload('商学院海报（商户端点击「商学院」直接弹出，按宽度压缩保留长图；海报上的小程序码微信内可长按识别）', 'poster', ac.poster, 'long') + upload('麓客+小程序码（未上传海报时，商学院弹窗展示此码）', 'qr', ac.qr) +
       field('麓客+小程序链接（备用）', 'link', ac.link, 'text') +
       '<p class="muted" style="font-size:12px;margin:-6px 0 12px">小程序短链（如 #小程序://麓客+/xxxx）商户端只能复制；填 URL Scheme / https 链接时商户端显示“打开”按钮。</p><button class="btn" type="submit">保存</button></form>';
     h += '<div class="a-sub">课程与到场发分 <button class="btn sm" data-course-edit="">＋ 新增课程</button></div>';
@@ -775,7 +775,7 @@
       fo.items.forEach(function (q, i) { q.name = fd.get('name' + i); q.handle = fd.get('handle' + i); q.image = fd.get('image' + i); });
       LSL.save(); LSL.log('更新关注二维码'); toast('已保存');
     } else if (f.id === 'academyForm') {
-      var ac = LSL.db().academy; ac.link = String(fd.get('link') || '').trim(); ac.qr = fd.get('qr') || ''; LSL.save(); LSL.log('更新商学院报名入口'); toast('已保存');
+      var ac = LSL.db().academy; ac.link = String(fd.get('link') || '').trim(); ac.qr = fd.get('qr') || ''; ac.poster = fd.get('poster') || ''; LSL.save(); LSL.log('更新商学院报名入口'); toast('已保存');
     } else if (f.id === 'aboutForm') {
       var ab = ct.about; ab.intro = fd.get('intro'); ab.mission = fd.get('mission'); LSL.save(); LSL.log('更新关于商联'); toast('已保存');
     } else return;

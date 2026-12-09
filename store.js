@@ -37,6 +37,7 @@
   var REWARD_CATS = ['经营服务', '曝光推广', '活动福利'];
   // 入会申请：麓客商业与机构联合会（麓商友 365 元 / 年 · 麓商同行 1000 元 / 年），后台人工审核；会员在商户端只做身份标识
   var ACADEMY_QR = 'assets/lukeplus-qr.png';
+  var ACADEMY_POSTER = 'assets/academy-poster.jpg'; // 商学院当月课程海报（含报名小程序码）
   var MEMBER_TYPES = ['麓商友成员', '麓商同行成员'];
   var MEMBER_DETAIL = 'assets/member-benefits.png';  // 会员权益长图（后台「入会介绍」可替换）
   var LEAD_STATUS = { 'new': '待审核', contacted: '已联系', approved: '已通过', invalid: '未通过' };
@@ -238,7 +239,8 @@
     // 商学院：课程在麓客+小程序报名；后台按到场名单发分
     var academy = {
       link: '#小程序://麓客+/ylk9ZK9DSML1QaC',
-      qr: ACADEMY_QR,  // 麓客+小程序码：微信内长按识别直接打开
+      poster: ACADEMY_POSTER, // 点击「商学院」直接弹出海报
+      qr: ACADEMY_QR,  // 麓客+小程序码：微信内长按识别直接打开（无海报时使用）
       courses: [
         { id: 'ac1', title: '小店私域与会员运营', teacher: '许妍', start: later(3, 14), place: '麓坊中心 2F 多功能厅', points: 30, desc: '会员分层、社群欢迎语、复购活动设计。', awarded: [] },
         { id: 'ac2', title: '用手机拍出门店质感', teacher: '周舟', start: later(10, 15), place: '湖畔草坪 · 户外', points: 30, desc: '光线、构图、修图三步。', awarded: [] },
@@ -404,6 +406,7 @@
     // 权益不再区分兑换对象（个人账号暂不能兑换）；原「仅非商户」的权益下架
     (db.rewards || []).forEach(function (r) { if (r.audience === 'person') r.active = false; delete r.audience; });
     if (db.academy && db.academy.qr === undefined) db.academy.qr = ACADEMY_QR;
+    if (db.academy && db.academy.poster === undefined) db.academy.poster = ACADEMY_POSTER;
     // 首页轮播图 → 首页 Banner
     var ct = db.content;
     if (ct && ct.banners) {

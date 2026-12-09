@@ -122,7 +122,6 @@
   // 第一页固定为动态首屏（流动三角网 + 粒子汇聚标题 + 旋转环形按钮），写死在代码里；后台 Banner 从第二页起
   function heroSlide() {
     var h = '<div class="slide hero-slide" tabindex="-1">';
-    h += '<div class="dl-head"><span>LUSHANG</span><span>(00) POINTS CLUB · ' + esc(LSL.monthLabel(Date.now())) + '</span></div>';
     h += '<div class="dl-art"><canvas class="mesh"></canvas><i class="halftone"></i></div>';
     h += titleFx('麓商联', '积分圈');
     h += '<p class="dl-en">GROW WITH CONNECT</p>';
@@ -715,9 +714,10 @@
     });
   }
 
-  // 商学院：课程在麓客+小程序报名（链接后台可改）
+  // 商学院：后台上传了海报就直接弹出海报（img 直出，微信内可长按识别海报上的小程序码）；否则显示报名说明 + 小程序码
   function openAcademy() {
     var ac = LSL.db().academy, link = ac.link || '', qr = ac.qr || '';
+    if (ac.poster) return openLong(ac.poster, '麓商联商学院');
     var isUrl = /^(https?:|weixin:)/.test(link);
     // 小程序码必须用 <img> 直接展示，微信内才能长按识别
     sheet('商学院报名', '<p style="font-size:13px;line-height:1.8">商学院课程统一在<b>麓客+</b>小程序报名，最新课程以小程序为准。上完课后，运营人员按到场名单在后台发放商圈共生值。</p>' +
