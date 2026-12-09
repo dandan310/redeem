@@ -121,10 +121,10 @@
         desc: '体验麓坊中心新开业门店，帮助商户改进服务。', signup: '在本页申报意向，工作人员确认体验名额', join: '到店体验并填写体验问卷', finish: '提交问卷与现场照片，核验通过计分' }
     ];
   }
-  // 个人账号暂未开放兑换，权益只面向商户
+  // 权益同活动一样有参与对象（两类均可 / 仅商户 / 仅非商户）
   function extraRewards() {
     return [
-      { id: 'r5', name: '寻麓书馆 50 元抵扣券', desc: '寻麓书馆消费满 100 元可用', cost: 80, stock: 30, category: '活动福利', cond: '每次限用 1 张', valid: '兑换后 60 天内使用' }
+      { id: 'r5', name: '寻麓书馆 50 元抵扣券', desc: '寻麓书馆消费满 100 元可用', audience: 'all', cost: 80, stock: 30, category: '活动福利', cond: '每次限用 1 张', valid: '兑换后 60 天内使用' }
     ];
   }
   // 关于商联 · 轮值商户（后台「内容管理 → 轮值商户」设置）
@@ -213,9 +213,9 @@
 
     // 兑换权益：只保留能实际交付的；写清兑换条件与有效期
     var rewards = [
-      { id: 'r1', name: '商学院课程席位', desc: '麓客+ 商学院任选一节课程 1 个席位', cost: 150, stock: 10, category: '经营服务', cond: '每店每季度限兑 2 次', valid: '兑换后 90 天内使用' },
-      { id: 'r2', name: '门店拍摄剪辑服务', desc: '专业团队上门拍摄，交付 1 条 60 秒短视频 + 10 张精修', cost: 400, stock: 3, category: '经营服务', cond: '需提前 14 天预约档期', valid: '兑换后 60 天内完成拍摄' },
-      { id: 'r3', name: '点评达人探店', desc: '邀请 1 位本地点评达人到店探店并发布笔记', cost: 300, stock: 4, category: '曝光推广', cond: '门店需正常营业满 3 个月', valid: '兑换后 60 天内安排' }
+      { id: 'r1', audience: 'merchant', name: '商学院课程席位', desc: '麓客+ 商学院任选一节课程 1 个席位', cost: 150, stock: 10, category: '经营服务', cond: '每店每季度限兑 2 次', valid: '兑换后 90 天内使用' },
+      { id: 'r2', audience: 'merchant', name: '门店拍摄剪辑服务', desc: '专业团队上门拍摄，交付 1 条 60 秒短视频 + 10 张精修', cost: 400, stock: 3, category: '经营服务', cond: '需提前 14 天预约档期', valid: '兑换后 60 天内完成拍摄' },
+      { id: 'r3', audience: 'merchant', name: '点评达人探店', desc: '邀请 1 位本地点评达人到店探店并发布笔记', cost: 300, stock: 4, category: '曝光推广', cond: '门店需正常营业满 3 个月', valid: '兑换后 60 天内安排' }
     ].concat(extraRewards()).map(function (x) { x.active = true; x.createdAt = ago(9); return x; });
 
     // 公益项目（参考腾讯公益）：商户选择项目参与，捐赠后上传凭证申报，审核通过发放公益捐赠值
@@ -376,7 +376,7 @@
     if (!m || !r) return { ok: false, msg: '数据不存在' };
     if (!r.active) return { ok: false, msg: '该权益已下架' };
     if (r.stock <= 0) return { ok: false, msg: '库存不足' };
-    if (isPerson(m)) return { ok: false, msg: '个人账号暂未开放兑换' };
+    if (!audienceOk(r, m)) return { ok: false, msg: '该权益' + AUDIENCES[r.audience] + '兑换' };
     if (m.points < r.cost) return { ok: false, msg: '可用积分不足，还差 ' + (r.cost - m.points) + ' 分' };
     m.points -= r.cost; // 只扣可用积分，年度贡献值不扣减
     r.stock -= 1;
@@ -403,8 +403,9 @@
     (db.tasks || []).forEach(function (t) { if (!t.cat) t.cat = t.section === 'synergy' ? '商圈共创' : '公益活动'; if (!t.audience) t.audience = 'merchant'; });
     if (db.tasks && !db.tasks.some(function (t) { return t.audience !== 'merchant'; })) personTasks().forEach(function (t) { t.active = true; t.createdAt = now(); db.tasks.push(t); });
     (db.tasks || []).forEach(function (t) { if (CAT_SECTION[t.cat]) t.section = CAT_SECTION[t.cat]; });  // 板块跟随分类
-    // 权益不再区分兑换对象（个人账号暂不能兑换）；原「仅非商户」的权益下架
-    (db.rewards || []).forEach(function (r) { if (r.audience === 'person') r.active = false; delete r.audience; });
+    // 权益参与对象：旧权益默认仅商户（演示用的书馆抵扣券设为两类均可）
+    if (db.rewards && !db.rewards.some(function (r) { return r.audience; })) db.rewards.forEach(function (r) { r.audience = r.id === 'r5' ? 'all' : 'merchant'; });
+    (db.rewards || []).forEach(function (r) { if (!r.audience) r.audience = 'merchant'; });
     if (db.academy && db.academy.qr === undefined) db.academy.qr = ACADEMY_QR;
     if (db.academy && db.academy.poster === undefined) db.academy.poster = ACADEMY_POSTER;
     // 首页轮播图 → 首页 Banner

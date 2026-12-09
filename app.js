@@ -49,7 +49,7 @@
     if (!r.active) return '<span class="muted">已下架</span>';
     if (r.stock <= 0) return '<span class="muted">已兑完</span>';
     if (!m) return '<span class="muted">登录后查看是否可兑换</span>';
-    if (LSL.isPerson(m)) return '<span class="muted">个人账号暂未开放兑换</span>';
+    if (!LSL.audienceOk(r, m)) return '<span class="muted">' + esc(LSL.AUDIENCES[r.audience]) + '兑换</span>';
     return m.points >= r.cost ? '<span class="ok-text">积分足够，可立即兑换</span>' : '<span class="lack-text">还差 ' + (r.cost - m.points) + ' 分</span>';
   }
   function staffOf(id) { return LSL.find('staff', id); }
@@ -210,9 +210,9 @@
   }
   function viewHome(c) {
     var db = LSL.db(), m = c && c.merchant;
-    var rewards = isP(c) ? [] : db.rewards.filter(function (r) { return r.active; }).sort(function (a, b) { return a.cost - b.cost; });
+    var rewards = db.rewards.filter(function (r) { return r.active && canSee(r, c); }).sort(function (a, b) { return a.cost - b.cost; });
     var dt = districtTasks(), list = dt.local;
-    var N = isP(c) ? 2 : 3, n = 0;
+    var N = rewards.length ? 3 : 2, n = 0;
     var h = hero(c);
 
     // 快捷入口（提前）
@@ -365,14 +365,15 @@
   /* ---------- 兑换 ---------- */
   function viewMall(c) {
     var db = LSL.db(), m = c && c.merchant;
-    var list = db.rewards.filter(function (r) { return r.active; });
+    var list = db.rewards.filter(function (r) { return r.active && canSee(r, c); });
     var h = '<div class="mono" style="margin-bottom:6px">REDEEM · 积分商城</div><h2 class="sec-title"><span class="marker">用积分换权益</span></h2>';
     h += m ? '<div class="card t1 rv" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px"><div><div class="mono">AVAILABLE</div><div class="heavy">可用积分</div></div><div class="num" style="font-size:calc(44px * var(--ns))">' + fmtNum(m.points) + '</div></div>'
       : '<div class="card t1 rv" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px"><div class="heavy">登录后查看可用积分</div><button class="btn sm" data-login>登录</button></div>';
-    if (isP(c)) h += '<p class="rule-warn rv" style="margin:-8px 0 16px">个人账号暂未开放兑换，积分会一直保留在你的账号中，开放后即可使用。</p>';
+    if (m) h += '<p class="mono aud-tip">' + (isP(c) ? '个人账号：显示面向非商户与两类均可兑换的权益' : '商户：显示面向商户与两类均可兑换的权益') + '</p>';
+    if (!list.length) h += '<div class="empty">暂无可兑换的权益</div>';
     h += '<div class="mall-grid tilt">' + list.map(function (r, i) {
       var can = m && r.stock > 0 && m.points >= r.cost;
-      return '<div class="card mall-card rv"><div class="cover"><span class="mono">' + esc(r.category) + '</span><span class="num">' + no(i) + '</span></div><h4>' + esc(r.name) + '</h4><p class="sub">' + esc(r.desc) + '</p>' +
+      return '<div class="card mall-card rv"><div class="cover"><span class="mono">' + esc(r.category) + '</span>' + audChip(r) + '<span class="num">' + no(i) + '</span></div><h4>' + esc(r.name) + '</h4><p class="sub">' + esc(r.desc) + '</p>' +
         (r.cond || r.valid ? '<p class="terms">' + (r.cond ? '条件：' + esc(r.cond) : '') + (r.cond && r.valid ? '<br>' : '') + (r.valid ? '有效期：' + esc(r.valid) : '') + '</p>' : '') +
         '<div class="cost"><span class="num">' + r.cost + '<small class="mono"> PTS</small></span><span class="mono">余 ' + r.stock + '</span></div><div style="font-size:11px;font-weight:800;margin-bottom:8px">' + shortfall(m, r) + '</div>' +
         '<button class="btn sm block' + (can ? '' : ' ghost') + '" data-redeem="' + r.id + '"' + (r.stock <= 0 ? ' disabled' : '') + '>' + (r.stock <= 0 ? '已兑完' : '立即兑换') + '</button></div>';
