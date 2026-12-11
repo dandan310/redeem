@@ -33,8 +33,8 @@ const taskBody = z
     startAt: z.coerce.date().nullable().default(null),
     endAt: z.coerce.date().nullable().default(null),
     districtIds: z.array(uuidSchema).max(50).default([]), // 空 = 全域活动
-    active: z.boolean().default(true),
-    sort: z.coerce.number().int().default(0),
+    active: z.boolean().optional(), // 不传则不改（新增时数据库默认上架）
+    sort: z.coerce.number().int().optional(), // 不传则不改（新增时数据库默认 0）
   })
   .refine((t) => !t.startAt || !t.endAt || t.startAt <= t.endAt, { message: '结束时间不能早于开始时间' });
 

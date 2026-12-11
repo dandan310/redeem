@@ -42,7 +42,7 @@ python3 -m http.server 8000
 Node.js + TypeScript + Fastify + Prisma 7（`@prisma/adapter-pg`）+ PostgreSQL，开发命令与接口列表见 `server/README.md`。本地数据库用 Docker（`lsl-pg`，端口 54329），`pnpm test` 会重建独立的 `lsl_test` 库并跑全部测试。
 
 - 源码导入写 `.ts` 后缀（`allowImportingTsExtensions`，用 tsx 运行，不编译产物）；Prisma 客户端生成在 `src/generated/prisma`（不入库，改 schema 后 `pnpm db:generate`）。
-- 积分只能经 `src/modules/points/service.ts` 的 `grant` / `revokeGrant` 修改，与演示版的不变式相同；年度分项按北京时间自然年存在 `account_year_sections`。
+- 积分只能经 `src/modules/points/service.ts` 修改：发分 `grant` / `revokeGrant`（与演示版的不变式相同），兑换 `spend` / `refund`（只动可用积分与流水）；年度分项按北京时间自然年存在 `account_year_sections`。改动积分路径后跑 `reconcile()`（测试里有）确认对账一致。
 - 业务常量（板块、分类→板块、参与对象、等级）在 `src/lib/rules.ts`，与 `store.js` 顶部常量保持一致。
 - 后台写操作在同一事务里调用 `audit()`；审核类操作用带状态条件的 `updateMany` 防止重复处理。
 
@@ -51,7 +51,7 @@ Node.js + TypeScript + Fastify + Prisma 7（`@prisma/adapter-pg`）+ PostgreSQL�
 - `index.html` 加载顺序：`config.js` → `store.js` → `api.js` → `fx.js` → `app.js`。`config.js` 的 `LSL_CONFIG.api` 为空是演示版；有值时 `store.js` 不读写 localStorage（每次用种子数据），`api.js` 覆盖 `window.LSL` 中登录、账号、绑定、入驻、活动、申报、积分、成员相关方法。
 - `api.js` 把服务端数据写进 `LSL.db()` 的 `users / merchants / members / tasks / claims / ledger / districts`，页面读取仍是同步的；写方法返回 `Promise<{ ok, msg }>`（不 reject），完成后重新拉取并 `onChange('remote')`。`LSL.API` 为真表示接口模式，`LSL.ready` 为首轮拉取。
 - `app.js` 调业务写方法一律用 `when(r, fn, btn)`，同时兼容演示版的同步返回。新增写操作时同样处理。
-- 尚未有接口的功能（公益捐赠、兑换、入会申请）在接口模式返回「即将开放」；凭证图片上传在 OSS 直传接入前隐藏；Banner、权益、公益、商学院、内容仍是本地种子数据。
+- 尚未有接口的功能（公益捐赠、入会申请）在接口模式返回「即将开放」；凭证图片上传在 OSS 直传接入前隐藏；Banner、公益、商学院、内容仍是本地种子数据。兑换走 `POST /orders`，`api.js` 每次点击生成一个 `Idempotency-Key`；订单状态在前端仍用中文（待处理 / 处理中 / 已完成 / 已取消），接口层与服务端英文枚举互转。
 - 运营后台：`admin.html` 加载 `config.js` → `store.js` → `admin-api.js` → `fx.js` → `admin.js`。`admin-api.js` 覆盖后台登录、审核、商户 / 成员、商圈、活动（`LSL.upsert` / `remove` 对 `tasks` / `districts` / `merchants` 走接口，其余集合仍是本地演示数据）、后台账号；角色在前端仍叫 `ops`，与服务端 `operator` 互转。`admin.js` 里写操作用 `when()` / `saved()`（弹窗 `onSave` 可返回 Promise，失败返回 `false` 保持弹窗）；`API` 为真时隐藏删除等服务端不支持的入口，`LOCAL_ONLY` 栏目顶部提示演示数据。
 
 ## 注意

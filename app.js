@@ -463,7 +463,7 @@
     return listPage('积分明细', LSL.ledgerOf(c.merchant.id).map(ledgerRow), '暂无积分记录');
   }
   function ledgerRow(r) {
-    var tag = r.section ? chip(r.section) : '<span class="chip plain">' + (r.type === 'spend' ? '兑换' : '其他') + '</span>';
+    var tag = r.section ? chip(r.section) : '<span class="chip plain">' + ({ spend: '兑换', refund: '退回' }[r.type] || '其他') + '</span>';
     return '<li class="rv"><div class="t"><b>' + esc(r.title) + '</b><small>' + tag + fmtDate(r.createdAt) + '</small></div><div class="v ' + (r.points > 0 ? 'plus' : 'minus') + '">' + (r.points > 0 ? '+' : '') + r.points + '</div></li>';
   }
   function viewClaims(c) {
@@ -478,7 +478,7 @@
     if (!c || !c.merchant) return needStoreHTML();
     var list = LSL.db().orders.filter(function (x) { return x.merchantId === c.merchant.id; }).sort(function (a, b) { return b.createdAt - a.createdAt; });
     return listPage('我的兑换', list.map(function (o) {
-      return '<li class="rv"><div class="t"><b>' + esc(o.name) + '</b><small>' + esc(o.no) + ' · ' + fmtDate(o.createdAt) + '</small></div><div style="text-align:right"><div class="v minus">-' + o.cost + '</div><span class="status s-' + o.status + '">' + o.status + '</span></div></li>';
+      return '<li class="rv"><div class="t"><b>' + esc(o.name) + '</b><small>' + esc(o.no) + ' · ' + fmtDate(o.createdAt) + '</small>' + (o.status === '已取消' ? '<small>积分已退回' + (o.reason ? ' · ' + esc(o.reason) : '') + '</small>' : '') + '</div><div style="text-align:right"><div class="v minus">-' + o.cost + '</div><span class="status s-' + o.status + '">' + o.status + '</span></div></li>';
     }), '还没有兑换记录');
   }
   function viewMembers(c) {

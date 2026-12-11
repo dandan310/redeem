@@ -28,7 +28,7 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/auth/login', async (req) => {
-    const { phone, code } = parse(z.object({ phone: phoneSchema, code: z.string().trim().regex(/^\d{6}$/, '请输入 6 位验证码') }), req.body);
+    const { phone, code } = parse(z.object({ phone: phoneSchema, code: z.string({ message: '请输入 6 位验证码' }).trim().regex(/^\d{6}$/, '请输入 6 位验证码') }), req.body);
     await hit(`login:ip:${req.ip}`, 60, 3600, '尝试次数过多，请稍后再试');
     const rec = await prisma.smsCode.findFirst({ where: { phone, purpose: 'login', usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
     if (!rec || rec.attempts >= MAX_ATTEMPTS) throw badRequest('验证码已失效，请重新获取', 'CODE_EXPIRED');

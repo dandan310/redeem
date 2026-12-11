@@ -8,9 +8,11 @@ import { AppError } from './lib/errors.ts';
 import adminAuthRoutes from './modules/admin/auth.ts';
 import adminManageRoutes from './modules/admin/manage.ts';
 import adminPeopleRoutes from './modules/admin/people.ts';
+import adminRewardRoutes from './modules/admin/rewards.ts';
 import adminReviewRoutes from './modules/admin/review.ts';
 import authRoutes from './modules/app/auth.ts';
 import meRoutes from './modules/app/me.ts';
+import rewardRoutes from './modules/app/rewards.ts';
 import taskRoutes from './modules/app/tasks.ts';
 
 export async function buildApp() {
@@ -39,10 +41,12 @@ export async function buildApp() {
   await app.register(authRoutes);
   await app.register(meRoutes);
   await app.register(taskRoutes);
+  await app.register(rewardRoutes);
   await app.register(adminAuthRoutes);
   await app.register(adminReviewRoutes);
   await app.register(adminManageRoutes);
   await app.register(adminPeopleRoutes);
+  await app.register(adminRewardRoutes);
   if (env.WEB_ROOT) await serveWeb(app, path.resolve(env.WEB_ROOT));
   return app;
 }

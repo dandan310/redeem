@@ -1,9 +1,9 @@
-/* 麓商联 · 正式版接口层（M1：登录、门店 / 个人账号、活动、申报、积分）
+/* 麓商联 · 正式版接口层（M1：登录、门店 / 个人账号、活动、申报、积分；M2：权益兑换）
  * config.js 的 LSL_CONFIG.api 有值时启用，在 store.js 之后加载，替换 window.LSL 中对应的方法；
- * Banner、权益、公益、商学院、内容等在 M2 / M3 接口完成前仍用 store.js 的本地演示数据（不持久化）。
+ * Banner、公益、商学院、内容等在 M3 接口完成前仍用 store.js 的本地演示数据（不持久化）。
  *
  * 读取保持同步：服务端数据拉回后写进 LSL.db() 的对应集合（users / merchants / members / tasks / claims / ledger / districts），
- * 页面照旧同步读取；写操作返回 Promise<{ ok, msg }>（不会 reject），完成后重新拉取并通过 onChange('remote') 通知页面重绘。
+ * （以及 rewards / orders）页面照旧同步读取；写操作返回 Promise<{ ok, msg }>（不会 reject），完成后重新拉取并通过 onChange('remote') 通知页面重绘。
  * 积分、年度分项、等级以服务端返回为准，前端不计算。
  */
 (function (global) {
@@ -16,7 +16,8 @@
   var EMPTY = { donation: 0, synergy: 0, community: 0 };
   var SOON = { ok: false, msg: '该功能正式版即将开放' };
   // 服务端数据快照
-  var S = { user: null, accounts: [], pendingBinds: [], pendingApps: [], stores: [], districts: [], tasks: [], claims: [], ledger: [], members: [], forAccount: '' };
+  var S = { user: null, accounts: [], pendingBinds: [], pendingApps: [], stores: [], districts: [], tasks: [], claims: [], ledger: [], members: [], rewards: [], orders: [], forAccount: '' };
+  var ORDER_ST = { pending: '待处理', processing: '处理中', done: '已完成', cancelled: '已取消' };
   var listeners = [];
 
   function ls(key, val) {
@@ -34,6 +35,7 @@
     if (token) headers.Authorization = 'Bearer ' + token;
     if (token && acct) headers['X-Account-Id'] = acct;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    for (var h in opt.headers || {}) headers[h] = opt.headers[h];
     return fetch(BASE + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) })
       .then(function (res) {
         return res.json().catch(function () { return { ok: false, msg: '服务器开小差了，请稍后再试' }; }).then(function (j) {
@@ -92,7 +94,12 @@
         status: c.status, reason: c.reason || '', createdAt: ts(c.createdAt), reviewedAt: ts(c.reviewedAt) };
     });
     db.ledger = S.ledger.map(function (l) { return { id: l.id, merchantId: fa, type: l.type, section: l.section || '', points: l.points, title: l.title, createdAt: ts(l.createdAt) }; });
-    db.orders = []; // 兑换在 M2 接入
+    db.rewards = S.rewards.map(function (r) {
+      return { id: r.id, name: r.name, desc: r.desc, category: r.category, audience: r.audience, cost: r.cost, stock: r.stock, cond: r.cond, valid: r.valid, active: true, createdAt: 0 };
+    });
+    db.orders = S.orders.map(function (o) {
+      return { id: o.id, no: o.no, merchantId: fa, rewardId: o.rewardId, name: o.name, cost: o.cost, status: ORDER_ST[o.status] || o.status, reason: o.reason || '', createdAt: ts(o.createdAt) };
+    });
   }
 
   // 拉取当前身份下的全部数据；同一时间只跑一次，期间再次调用会排队到下一轮
@@ -117,7 +124,9 @@
         S.user ? get('/stores', { account: '' }) : null,
         cur ? get('/claims/mine?size=100', { account: cur }) : null,
         cur ? get('/ledger?size=100', { account: cur }) : null,
-        acct && acct.kind === 'store' ? get('/members', { account: cur }) : null
+        acct && acct.kind === 'store' ? get('/members', { account: cur }) : null,
+        get('/rewards', { account: cur }),
+        cur ? get('/orders/mine?size=100', { account: cur }) : null
       ]).then(function (x) {
         S.districts = data(x[0], S.districts);
         S.tasks = data(x[1], S.tasks);
@@ -125,6 +134,8 @@
         S.claims = (data(x[3], {}).items) || [];
         S.ledger = (data(x[4], {}).items) || [];
         S.members = (data(x[5], {}).members) || [];
+        S.rewards = data(x[6], S.rewards);
+        S.orders = (data(x[7], {}).items) || [];
         S.forAccount = cur;
         project(); emit();
       });
@@ -160,10 +171,10 @@
   LSL.logout = function () {
     if (ls(TOKEN_KEY)) req('POST', '/auth/logout', undefined, { account: '' });
     ls(TOKEN_KEY, null); ls(CUR_KEY, null);
-    S.user = null; S.accounts = []; S.claims = []; S.ledger = []; S.members = []; S.stores = [];
+    S.user = null; S.accounts = []; S.claims = []; S.ledger = []; S.members = []; S.stores = []; S.orders = [];
     project(); refresh();
   };
-  LSL.switchMerchant = function (mid) { ls(CUR_KEY, mid); S.claims = []; S.ledger = []; S.members = []; S.forAccount = mid; project(); refresh(); };
+  LSL.switchMerchant = function (mid) { ls(CUR_KEY, mid); S.claims = []; S.ledger = []; S.members = []; S.orders = []; S.forAccount = mid; project(); refresh(); };
   LSL.setUserName = function (userId, name) {
     return req('PATCH', '/me', { name: name }, { account: '' }).then(function (r) { return after(r); });
   };
@@ -195,9 +206,13 @@
   LSL.removeMember = function (id) {
     return req('DELETE', '/members/' + encodeURIComponent(id)).then(function (r) { return after(r); });
   };
-  // 以下在 M2 / M3 接入
+  // 兑换：每次点击一个幂等键，网络重试不会重复扣分
+  LSL.redeem = function (mid, rid) {
+    var key = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+    return req('POST', '/orders', { rewardId: rid }, { account: mid, headers: { 'Idempotency-Key': key } }).then(function (r) { return after(r, { order: r.data }); });
+  };
+  // 以下在 M3 接入
   LSL.submitCharity = function () { return Promise.resolve(SOON); };
-  LSL.redeem = function () { return Promise.resolve(SOON); };
   LSL.submitLead = function () { return Promise.resolve(SOON); };
   // 首页统计：依赖全量数据的口径要等服务端统计接口（M4），先显示占位
   LSL.statValue = function (st) {

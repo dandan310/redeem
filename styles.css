@@ -120,7 +120,7 @@ img { max-width: 100%; display: block; }
 .status { font-size: 11px; font-weight: 800; padding: 1px 6px; border: 1.5px solid; border-radius: var(--r); white-space: nowrap; }
 .status.pending, .status.s-待处理, .status.new, .status.signed { color: #b07a00; }
 .status.approved, .status.s-已完成, .status.active, .status.checked, .status.deal { color: var(--hl-ink); }
-.status.rejected, .status.revoked, .status.off, .status.disabled, .status.invalid, .status.cancelled { color: var(--accent); }
+.status.rejected, .status.revoked, .status.off, .status.disabled, .status.invalid, .status.cancelled, .status.s-已取消 { color: var(--accent); }
 .status.s-处理中, .status.contacted { color: var(--sec-community); }
 
 .ava { width: 44px; height: 44px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 16px; background: var(--c, var(--accent)); overflow: hidden; border: 2px solid var(--line); }

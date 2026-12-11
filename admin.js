@@ -47,7 +47,7 @@
   }
   var API = !!LSL.API;
   // 接口模式下仍是本地演示数据的栏目（刷新页面即恢复）
-  var LOCAL_ONLY = { charity: 1, rewards: 1, orders: 1, academy: 1, banners: 1, content: 1, staff: 1, leads: 1, stats: 1 };
+  var LOCAL_ONLY = { charity: 1, academy: 1, banners: 1, content: 1, staff: 1, leads: 1, stats: 1 };
   function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2000); }
   function fxNum(cls, val, key, colors) {
     return '<span class="' + cls + '" data-fx data-fx-key="' + esc(key) + '" data-fx-step="2" data-fx-duration="2000"' + (colors ? ' data-fx-colors="' + colors + '"' : '') + '><span class="fx-line">' + val + '</span></span>';
@@ -318,21 +318,22 @@
     h += '<table class="tbl rv"><tr><th>权益</th><th>分类 / 参与对象</th><th>兑换条件 / 有效期</th><th>所需积分</th><th>库存</th><th>状态</th><th>操作</th></tr>' + db.rewards.map(function (r) {
       return '<tr><td><b>' + esc(r.name) + '</b><br><small>' + esc(r.desc) + '</small></td><td>' + esc(r.category) + '<br><small>' + esc(LSL.AUDIENCES[r.audience || 'all']) + '</small></td><td><small>' + esc(r.cond || '—') + '<br>' + esc(r.valid || '—') + '</small></td><td class="num">' + r.cost + '</td><td class="num">' + r.stock + '</td>' +
         '<td><span class="status ' + (r.active ? 'active' : 'off') + '">' + (r.active ? '上架' : '下架') + '</span></td>' +
-        '<td><div class="ops"><button class="btn sm green" data-reward-edit="' + r.id + '">编辑</button><button class="btn sm ghost" data-toggle="rewards:' + r.id + '">' + (r.active ? '下架' : '上架') + '</button><button class="btn sm ghost" data-del="rewards:' + r.id + '">删除</button></div></td></tr>';
+        '<td><div class="ops"><button class="btn sm green" data-reward-edit="' + r.id + '">编辑</button><button class="btn sm ghost" data-toggle="rewards:' + r.id + '">' + (r.active ? '下架' : '上架') + '</button>' + (API ? '' : '<button class="btn sm ghost" data-del="rewards:' + r.id + '">删除</button>') + '</div></td></tr>';
     }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">只上架能实际交付的权益，并写清库存、兑换条件和有效期</p>';
     return h;
   }
   function vOrders() {
     var list = LSL.db().orders.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
-    var h = head('兑换订单', '待处理 → 处理中 → 已完成');
-    h += '<div class="a-grid c3 tilt" style="margin-bottom:10px">' + ORDER_FLOW.map(function (s, k) {
+    var h = head('兑换订单', '待处理 → 处理中 → 已完成 · 未完成可取消');
+    h += '<div class="a-grid c4 tilt" style="margin-bottom:10px">' + ORDER_FLOW.concat(['已取消']).map(function (s, k) {
       var n = list.filter(function (o) { return o.status === s; }).length;
       return '<div class="card kpi rv"><span class="idx">' + pad(k + 1) + '</span><div>' + fxNum('num', n, 'ord-' + s + '-' + n) + '</div><div class="lbl">' + s + '</div></div>';
     }).join('') + '</div><div class="a-sub">订单列表</div>';
     h += list.length ? '<table class="tbl rv"><tr><th>单号</th><th>商户</th><th>权益</th><th>积分</th><th>时间</th><th>状态</th><th>操作</th></tr>' + list.map(function (o) {
       var next = ORDER_FLOW[ORDER_FLOW.indexOf(o.status) + 1];
       return '<tr><td class="mono">' + esc(o.no) + '</td><td>' + esc(mName(o.merchantId)) + '</td><td>' + esc(o.name) + '</td><td class="num">' + o.cost + '</td><td><small>' + fmtDate(o.createdAt) + '</small></td>' +
-        '<td><span class="status s-' + o.status + '">' + o.status + '</span></td><td>' + (next ? '<button class="btn sm" data-order="' + o.id + ':' + next + '">标记' + next + '</button>' : '<small>—</small>') + '</td></tr>';
+        '<td><span class="status s-' + o.status + '">' + o.status + '</span>' + (o.status === '已取消' ? '<br><small>已退回积分' + (o.reason ? ' · ' + esc(o.reason) : '') + '</small>' : '') + '</td>' +
+        '<td>' + (next && o.status !== '已取消' ? '<div class="ops"><button class="btn sm" data-order="' + o.id + ':' + next + '">标记' + next + '</button><button class="btn sm ghost" data-order-cancel="' + o.id + '">取消</button></div>' : '<small>—</small>') + '</td></tr>';
     }).join('') + '</table>' : '<div class="card empty rv">暂无订单</div>';
     return h;
   }
@@ -765,7 +766,7 @@
     else if (d.bannerEdit !== undefined) return editBanner(d.bannerEdit);
     else if (d.staffEdit !== undefined) return editStaff(d.staffEdit);
     else if (d.topicEdit !== undefined) return editTopic(d.topicEdit);
-    else if (d.toggle) { p = d.toggle.split(':'); var arr = p[0].split('.').reduce(function (o, k) { return o[k]; }, LSL.db()); var it = arr.filter(function (x) { return x.id === p[1]; })[0]; var was = it.active; return act(LSL.upsert(p[0], { id: it.id, active: !was }), was ? '已停用' : '已启用'); }
+    else if (d.toggle) { p = d.toggle.split(':'); var arr = p[0].split('.').reduce(function (o, k) { return o[k]; }, LSL.db()); var it = arr.filter(function (x) { return x.id === p[1]; })[0]; var was = it.active; return act(LSL.upsert(p[0], { id: it.id, active: !was }), '已' + t.textContent.trim()); }
     else if (d.del) { if (!confirm('确认删除？')) return; p = d.del.split(':'); return act(LSL.remove(p[0], p[1]), function () { LSL.log('删除 ' + p[0]); return '已删除'; }); }
     else if (d.move) { p = d.move.split(':'); move(p[0], p[1], Number(p[2])); }
     else if (d.smove) {
@@ -786,7 +787,8 @@
       }
     }
     else if (d.svis) { var s = LSL.find('staff', d.svis); LSL.upsert('staff', { id: s.id, visible: !s.visible }); }
-    else if (d.order) { p = d.order.split(':'); LSL.setOrderStatus(p[0], p[1]); toast('已更新为' + p[1]); }
+    else if (d.order) { p = d.order.split(':'); return act(LSL.setOrderStatus(p[0], p[1]), '已更新为' + p[1]); }
+    else if (d.orderCancel) { var cr = prompt('取消原因（商户可见），取消后退回积分与库存', ''); if (cr === null) return; return act(LSL.cancelOrder(d.orderCancel, cr), '已取消，积分已退回'); }
     else if (d.export !== undefined) return exportLeads();
     else if (d.leadNote) { var ld = LSL.find('leads', d.leadNote); var note = prompt('跟进备注', ld.note || ''); if (note === null) return; ld.note = note; LSL.save(); }
     else if (d.adminAdd !== undefined) return editAdmin('');

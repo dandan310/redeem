@@ -816,7 +816,19 @@
       var parent = path.reduce(function (o, k) { return o[k]; }, db);
       parent[last] = parent[last].filter(function (x) { return x.id !== id; }); save();
     },
-    setOrderStatus: function (oid, st) { var o = findIn(load().orders, oid); if (o) { o.status = st; o.updatedAt = now(); adminLog(load(), '兑换订单 ' + o.no + ' → ' + st); save(); } }
+    setOrderStatus: function (oid, st) { var o = findIn(load().orders, oid); if (o) { o.status = st; o.updatedAt = now(); adminLog(load(), '兑换订单 ' + o.no + ' → ' + st); save(); } },
+    // 取消未完成的订单：退回可用积分与库存，写一条退回流水（不动年度分项）
+    cancelOrder: function (oid, reason) {
+      var db = load(), o = findIn(db.orders, oid);
+      if (!o || o.status === '已完成' || o.status === '已取消') return { ok: false, msg: '该订单不能取消' };
+      var m = findIn(db.merchants, o.merchantId), r = findIn(db.rewards, o.rewardId);
+      o.status = '已取消'; o.reason = reason || ''; o.updatedAt = now();
+      if (m) m.points += o.cost;
+      if (r) r.stock += 1;
+      db.ledger.push({ id: uid('l'), merchantId: o.merchantId, type: 'refund', section: '', points: o.cost, title: '退回 · ' + o.name, createdAt: now(), refId: o.id });
+      adminLog(db, '取消兑换订单 ' + o.no + '，退回 ' + o.cost + ' 分'); save();
+      return { ok: true };
+    }
   };
 
   global.LSL = LSL;

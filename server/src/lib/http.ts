@@ -19,5 +19,5 @@ export const pageQuery = z.object({
 });
 export const skipTake = (q: { page: number; size: number }) => ({ skip: (q.page - 1) * q.size, take: q.size });
 
-export const phoneSchema = z.string().trim().regex(/^1\d{10}$/, '请输入 11 位手机号');
+export const phoneSchema = z.string({ message: '请输入 11 位手机号' }).trim().regex(/^1\d{10}$/, '请输入 11 位手机号');
 export const uuidSchema = z.string().uuid('ID 格式不正确');

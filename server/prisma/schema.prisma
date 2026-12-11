@@ -54,6 +54,7 @@ model Account {
   claims      Claim[]
   ledger      Ledger[]
   years       AccountYearSection[]
+  orders      Order[]
   @@index([districtId])
   @@map("accounts")
 }
@@ -231,6 +232,7 @@ enum LedgerType {
   spend
   revoke
   adjust
+  refund // 兑换订单取消退回（不计入年度分项）
 }
 
 // 积分流水：只追加，不更新、不删除
@@ -311,4 +313,51 @@ model AuditLog {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+/* ---------- 权益兑换（M2） ---------- */
+
+model Reward {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  desc      String   @default("")
+  category  String   @default("")
+  audience  Audience @default(all)
+  cost      Int // 所需积分
+  stock     Int // 库存：兑换时条件扣减（stock > 0），取消订单时退回
+  cond      String   @default("") // 兑换条件（展示）
+  valid     String   @default("") // 有效期（展示）
+  active    Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  orders    Order[]
+  @@map("rewards")
+}
+
+enum OrderStatus {
+  pending    // 待处理
+  processing // 处理中
+  done       // 已完成
+  cancelled  // 已取消：退回积分与库存
+}
+
+model Order {
+  id             String      @id @default(uuid()) @db.Uuid
+  no             String      @unique
+  accountId      String      @map("account_id") @db.Uuid
+  account        Account     @relation(fields: [accountId], references: [id])
+  userId         String?     @map("user_id") @db.Uuid
+  rewardId       String      @map("reward_id") @db.Uuid
+  reward         Reward      @relation(fields: [rewardId], references: [id])
+  name           String // 兑换时的权益名称快照
+  cost           Int // 兑换时的分值快照
+  status         OrderStatus @default(pending)
+  reason         String      @default("") // 取消原因
+  idempotencyKey String?     @map("idempotency_key")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  @@unique([accountId, idempotencyKey]) // 同一账号重复提交返回同一订单
+  @@index([status, createdAt])
+  @@index([accountId, createdAt])
+  @@map("orders")
 }

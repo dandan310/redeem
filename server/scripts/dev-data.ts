@@ -1,6 +1,6 @@
 /*
- * 本地联调用的示例数据：演示版的活动与 6 家门店（不含积分，积分只能经审核发放产生）。
- * 用法：pnpm seed && pnpm dev-data；生产环境拒绝执行；已有活动 / 同名门店时跳过，可重复执行。
+ * 本地联调用的示例数据：演示版的活动、权益与 6 家门店（不含积分，积分只能经审核发放产生）。
+ * 用法：pnpm seed && pnpm dev-data；生产环境拒绝执行；已有活动 / 权益 / 同名门店时跳过，可重复执行。
  */
 import { prisma } from '../src/db.ts';
 import { env } from '../src/env.ts';
@@ -31,6 +31,13 @@ const TASKS: T[] = [
   { title: '麓坊中心新店体验官', cat: '点评/体验任务', audience: 'person', form: '线下市集', districts: ['麓坊中心'], points: 20, pointsText: '20 分 / 次', verify: '体验问卷 + 现场照片', desc: '体验麓坊中心新开业门店，帮助商户改进服务。', signup: '在本页申报意向，工作人员确认体验名额', join: '到店体验并填写体验问卷', finish: '提交问卷与现场照片，核验通过计分' },
 ];
 
+const REWARDS = [
+  { name: '商学院课程席位', desc: '麓客+ 商学院任选一节课程 1 个席位', audience: 'merchant', cost: 150, stock: 10, category: '经营服务', cond: '每店每季度限兑 2 次', valid: '兑换后 90 天内使用' },
+  { name: '门店拍摄剪辑服务', desc: '专业团队上门拍摄，交付 1 条 60 秒短视频 + 10 张精修', audience: 'merchant', cost: 400, stock: 3, category: '经营服务', cond: '需提前 14 天预约档期', valid: '兑换后 60 天内完成拍摄' },
+  { name: '点评达人探店', desc: '邀请 1 位本地点评达人到店探店并发布笔记', audience: 'merchant', cost: 300, stock: 4, category: '曝光推广', cond: '门店需正常营业满 3 个月', valid: '兑换后 60 天内安排' },
+  { name: '寻麓书馆 50 元抵扣券', desc: '寻麓书馆消费满 100 元可用', audience: 'all', cost: 80, stock: 30, category: '活动福利', cond: '每次限用 1 张', valid: '兑换后 60 天内使用' },
+] as const;
+
 const STORES = [
   ['湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102', 'CPI'], ['麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108', 'CPI'], ['跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201', '麓坊中心'],
   ['水岸花事', '零售 · 花艺', '陈默', 'A-115', 'CPI'], ['小麓书房', '文化 · 书店', '何川', 'C-003', '麓坊中心'], ['湖光骑行社', '运动 · 户外', '吴越', 'B-012', '麓坊中心'],
@@ -43,6 +50,11 @@ if ((await prisma.task.count()) === 0) {
   }
   console.log(`活动：${TASKS.length} 项`);
 } else console.log('已有活动，跳过');
+
+if ((await prisma.reward.count()) === 0) {
+  for (const [i, r] of REWARDS.entries()) await prisma.reward.create({ data: { ...r, sort: i } });
+  console.log(`权益：${REWARDS.length} 项`);
+} else console.log('已有权益，跳过');
 
 for (const [name, category, contact, unit, district] of STORES) {
   let a = await prisma.account.findFirst({ where: { kind: 'store', name } });

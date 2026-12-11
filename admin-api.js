@@ -1,7 +1,7 @@
-/* 麓商联 · 运营后台接口层（M1：登录、审核中心、商户 / 个人账号、门店成员、商圈、活动、后台账号、操作日志）
+/* 麓商联 · 运营后台接口层（M1：登录、审核中心、商户 / 个人账号、门店成员、商圈、活动、后台账号、操作日志；M2：权益、兑换订单）
  * config.js 的 LSL_CONFIG.api 有值时启用，在 store.js 之后加载，替换 window.LSL 中对应的方法。
  * 与商户端 api.js 相同的做法：服务端数据写进 LSL.db() 的对应集合，页面同步读取；写操作返回 Promise<{ ok, msg }>（不会 reject），
- * 完成后重新拉取并 onChange('remote')。权益、订单、公益、商学院、Banner、内容、工作人员、入会申请仍是本地演示数据（刷新即恢复）。
+ * 完成后重新拉取并 onChange('remote')。公益、商学院、Banner、内容、工作人员、入会申请仍是本地演示数据（刷新即恢复）。
  */
 (function (global) {
   'use strict';
@@ -13,7 +13,8 @@
   var EMPTY = { donation: 0, synergy: 0, community: 0 };
   // 服务端角色 operator ↔ 演示版 ops
   var ROLE_IN = { 'super': 'super', operator: 'ops' }, ROLE_OUT = { 'super': 'super', ops: 'operator' };
-  var S = { admin: null, admins: [], pending: [], recent: [], apps: [], binds: [], stores: [], persons: [], districts: [], tasks: [], logs: [] };
+  var S = { admin: null, admins: [], pending: [], recent: [], apps: [], binds: [], stores: [], persons: [], districts: [], tasks: [], logs: [], rewards: [], orders: [] };
+  var ORDER_ST = { pending: '待处理', processing: '处理中', done: '已完成', cancelled: '已取消' }, ORDER_KEY = { '待处理': 'pending', '处理中': 'processing', '已完成': 'done', '已取消': 'cancelled' };
   var listeners = [];
 
   function ls(key, val) {
@@ -70,6 +71,12 @@
       return { id: t.id, title: t.title, cat: t.cat, section: t.section, audience: t.audience, form: t.form, points: t.points, pointsText: t.pointsText, verify: t.verify, desc: t.desc,
         signup: t.signup, join: t.join, finish: t.finish, districts: (t.districts || []).map(function (d) { return d.id; }), active: t.active, sort: t.sort, createdAt: ts(t.createdAt) };
     });
+    db.rewards = S.rewards.map(function (r) {
+      return { id: r.id, name: r.name, desc: r.desc, category: r.category, audience: r.audience, cost: r.cost, stock: r.stock, cond: r.cond, valid: r.valid, active: r.active, sort: r.sort, createdAt: ts(r.createdAt) };
+    });
+    db.orders = S.orders.map(function (o) {
+      return { id: o.id, no: o.no, merchantId: ref(o.account), rewardId: o.rewardId, name: o.name, cost: o.cost, status: ORDER_ST[o.status] || o.status, reason: o.reason || '', createdAt: ts(o.createdAt) };
+    });
     db.admins = S.admins.map(adminOf);
     db.adminLogs = S.logs.map(function (l) {
       var d = l.detail || {}, what = d.name || d.title || d.username || '';
@@ -93,11 +100,13 @@
       return Promise.all([
         get('/claims?status=pending&size=100'), get('/claims?size=30'), get('/applications?status=pending&size=100'), get('/members?status=pending&size=100'),
         get('/accounts?kind=store&size=100'), get('/accounts?kind=person&size=100'), get('/districts'), get('/tasks?size=100'),
-        sup ? get('/admins') : null, sup ? get('/audit-logs?size=50') : null
+        sup ? get('/admins') : null, sup ? get('/audit-logs?size=50') : null,
+        get('/rewards'), get('/orders?size=100')
       ]).then(function (x) {
         S.pending = items(x[0]); S.recent = items(x[1]); S.apps = items(x[2]); S.binds = items(x[3]);
         S.stores = items(x[4]); S.persons = items(x[5]); S.districts = items(x[6]); S.tasks = items(x[7]);
         S.admins = items(x[8]); S.logs = items(x[9]);
+        S.rewards = items(x[10]); S.orders = items(x[11]);
         project(); emit();
       });
     });
@@ -189,6 +198,16 @@
       }
       return (item.id ? req('PATCH', '/tasks/' + id(item.id), taskBody(item)) : post('/tasks', taskBody(item))).then(function (r) { return after(r); });
     }
+    if (list === 'rewards') {
+      if (item.id && item.name === undefined) { // 只切换上下架
+        var rw = LSL.find('rewards', item.id);
+        if (rw && rw.active === !!item.active) return Promise.resolve({ ok: true });
+        return post('/rewards/' + id(item.id) + '/toggle').then(function (r) { return after(r); });
+      }
+      var rb = { name: item.name, desc: item.desc || '', category: item.category || '', audience: item.audience || 'all', cost: Number(item.cost) || 0, stock: Number(item.stock) || 0,
+        cond: item.cond || '', valid: item.valid || '', active: item.active !== false };
+      return (item.id ? req('PATCH', '/rewards/' + id(item.id), rb) : post('/rewards', rb)).then(function (r) { return after(r); });
+    }
     if (list === 'merchants') {
       var b = {};
       ['name', 'category', 'unit', 'contact', 'memberType'].forEach(function (k) { if (item[k] !== undefined) b[k] = String(item[k] || ''); });
@@ -198,7 +217,7 @@
     return orig.upsert(list, item);
   };
   LSL.remove = function (list, rid) {
-    if (list === 'tasks' || list === 'districts' || list === 'merchants') return Promise.resolve(fail('正式版不支持删除，请改为停用'));
+    if (list === 'tasks' || list === 'districts' || list === 'merchants' || list === 'rewards') return Promise.resolve(fail('正式版不支持删除，请改为停用 / 下架'));
     return orig.remove(list, rid);
   };
 
@@ -213,6 +232,9 @@
   LSL.resetAdminPassword = function (aid) { return post('/admins/' + id(aid) + '/reset-password').then(function (r) { return after(r, { password: r.ok ? r.data.password : '' }); }); };
   LSL.setAdminStatus = function (aid, status) { return post('/admins/' + id(aid) + '/status', { status: status }).then(function (r) { return after(r); }); };
   LSL.deleteAdmin = function () { return Promise.resolve(fail('正式版不删除后台用户（保留操作记录），请改为停用')); };
+  /* 兑换订单：取消时服务端同一事务退回积分与库存 */
+  LSL.setOrderStatus = function (oid, label) { return req('PATCH', '/orders/' + id(oid), { status: ORDER_KEY[label] || label }).then(function (r) { return after(r); }); };
+  LSL.cancelOrder = function (oid, reason) { return req('PATCH', '/orders/' + id(oid), { status: 'cancelled', reason: String(reason || '') }).then(function (r) { return after(r); }); };
   LSL.reset = function () {};
 
   project();
