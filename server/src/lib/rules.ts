@@ -12,6 +12,9 @@ export type TaskCat = (typeof TASK_CATS)[number];
 // 活动分类固定对应积分板块
 export const CAT_SECTION: Record<TaskCat, Section> = { 公益活动: 'donation', 商圈共创: 'synergy', '点评/体验任务': 'community' };
 
+// 联合会会员类型（入会申请通过后标记到门店）
+export const MEMBER_TYPES = ['麓商友成员', '麓商同行成员'] as const;
+
 export const AUDIENCES: Record<Audience, string> = { all: '两类均可', merchant: '仅商户', person: '仅非商户' };
 
 export const LEVELS = [

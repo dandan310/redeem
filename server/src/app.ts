@@ -7,6 +7,7 @@ import { env } from './env.ts';
 import { AppError } from './lib/errors.ts';
 import adminAuthRoutes from './modules/admin/auth.ts';
 import adminManageRoutes from './modules/admin/manage.ts';
+import adminPeopleRoutes from './modules/admin/people.ts';
 import adminReviewRoutes from './modules/admin/review.ts';
 import authRoutes from './modules/app/auth.ts';
 import meRoutes from './modules/app/me.ts';
@@ -41,6 +42,7 @@ export async function buildApp() {
   await app.register(adminAuthRoutes);
   await app.register(adminReviewRoutes);
   await app.register(adminManageRoutes);
+  await app.register(adminPeopleRoutes);
   if (env.WEB_ROOT) await serveWeb(app, path.resolve(env.WEB_ROOT));
   return app;
 }

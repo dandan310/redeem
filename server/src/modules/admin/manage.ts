@@ -13,7 +13,9 @@ import { taskView } from '../app/tasks.ts';
 
 const idParam = z.object({ id: uuidSchema });
 
-const districtBody = z.object({ name: z.string().trim().min(1, '请填写商圈名称').max(30), sort: z.coerce.number().int().default(0), active: z.boolean().default(true) });
+// 编辑时只改提交了的字段（不带默认值），新增时补默认值
+const districtFields = z.object({ name: z.string().trim().min(1, '请填写商圈名称').max(30), sort: z.coerce.number().int(), active: z.boolean() });
+const districtBody = districtFields.partial().required({ name: true }).transform((b) => ({ sort: 0, active: true, ...b }));
 
 const taskBody = z
   .object({
@@ -60,7 +62,7 @@ export default async function adminManageRoutes(app: FastifyInstance) {
   app.patch('/api/admin/districts/:id', async (req) => {
     const { admin } = await requireAdmin(req);
     const { id } = parse(idParam, req.params);
-    const b = parse(districtBody.partial(), req.body);
+    const b = parse(districtFields.partial(), req.body);
     if (b.name && (await prisma.district.findFirst({ where: { name: b.name, id: { not: id } } }))) throw conflict('商圈名称已存在');
     const d = await prisma.$transaction(async (tx) => {
       const d = await tx.district.update({ where: { id }, data: b }).catch(() => { throw notFound('商圈不存在'); });
@@ -143,7 +145,7 @@ export default async function adminManageRoutes(app: FastifyInstance) {
     const items = [];
     for (const a of rows) {
       const s = await pointsSummary(prisma, a);
-      items.push({ id: a.id, kind: a.kind, name: a.name, category: a.category, code: a.code, bindCode: a.bindCode, district: a.district ? { id: a.district.id, name: a.district.name } : null, memberType: a.memberType, contact: a.contact, phone: a.phone, status: a.status, members: a._count.members, createdAt: a.createdAt, ...s });
+      items.push({ id: a.id, kind: a.kind, name: a.name, category: a.category, unit: a.unit, code: a.code, bindCode: a.bindCode, district: a.district ? { id: a.district.id, name: a.district.name } : null, memberType: a.memberType, contact: a.contact, phone: a.phone, status: a.status, members: a._count.members, createdAt: a.createdAt, ...s });
     }
     return ok({ items, total });
   });

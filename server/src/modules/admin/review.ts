@@ -117,7 +117,7 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
     const q = parse(pageQuery.extend({ status: z.enum(['pending', 'active', 'rejected', 'removed']).default('pending'), accountId: uuidSchema.optional() }), req.query);
     const where: Prisma.AccountMemberWhereInput = { status: q.status, ...(q.accountId ? { accountId: q.accountId } : {}) };
     const [items, total] = await Promise.all([
-      prisma.accountMember.findMany({ where, include: { user: { select: { id: true, name: true, phone: true } }, account: { select: { id: true, name: true, kind: true, code: true } } }, orderBy: { createdAt: 'desc' }, ...skipTake(q) }),
+      prisma.accountMember.findMany({ where, include: { user: { select: { id: true, name: true, phone: true, lastLoginAt: true } }, account: { select: { id: true, name: true, kind: true, code: true } } }, orderBy: { createdAt: 'desc' }, ...skipTake(q) }),
       prisma.accountMember.count({ where }),
     ]);
     return ok({ items, total });

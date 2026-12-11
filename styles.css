@@ -484,6 +484,7 @@ table.tbl { width: 100%; border-collapse: collapse; background: var(--surface); 
 .dist-row .num { font-size: 28px; text-align: right; }
 .metric-edit { display: grid; grid-template-columns: 1fr 1fr 80px; gap: 10px; margin-bottom: 10px; }
 .metric-edit input { background: var(--field); border: 2px solid var(--line-soft); padding: 8px 10px; outline: none; min-width: 0; }
+.api-note { margin-bottom: 18px; padding: 12px 16px; font-size: 13px; border-left: 4px solid var(--accent); }
 .denied { text-align: center; padding: 60px 20px; }
 .denied .num { font-size: 80px; color: var(--accent); }
 /* 后台登录 */

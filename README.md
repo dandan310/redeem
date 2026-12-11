@@ -11,6 +11,7 @@
 | `store.js` | 两个页面共用的数据层：商圈、积分发放、公益项目、入会申请、登录会话、门店绑定、后台账号权限 |
 | `app.js` | 商户端逻辑 |
 | `admin.js` | 运营后台逻辑 |
+| `config.js` · `api.js` · `admin-api.js` | 正式版接口模式开关与两端接口层（`config.js` 的 `api` 为空时是演示版） |
 | `fx.js` | 动效：粒子汇聚成字、滚动进场、彩纸礼花 |
 | `styles.css` | 基础样式 + 运营后台 |
 | `themes.css` | 商户端视觉风格「晶格」（参照 delaunay.jp） |
@@ -98,7 +99,7 @@ python3 -m http.server 8000
 
 ## 正式运营前的技术说明
 
-当前为纯前端演示版本：验证码固定为 `1234`，密码校验与会话都在浏览器本地完成，**不能直接用于正式运营**。正式版技术方案（Node.js + PostgreSQL + 阿里云）见 [`docs/正式版技术方案.md`](docs/正式版技术方案.md)；服务端在 `server/`，商户端可通过 `config.js` + `api.js` 切到接口模式联调（见 [`server/README.md`](server/README.md)），默认仍是演示版。正式版需要：
+当前为纯前端演示版本：验证码固定为 `1234`，密码校验与会话都在浏览器本地完成，**不能直接用于正式运营**。正式版技术方案（Node.js + PostgreSQL + 阿里云）见 [`docs/正式版技术方案.md`](docs/正式版技术方案.md)；服务端在 `server/`，商户端与运营后台可通过 `config.js`（+ `api.js` / `admin-api.js`）切到接口模式联调（见 [`server/README.md`](server/README.md)），默认仍是演示版。正式版需要：
 
 - 服务端与共享数据库；短信平台下发验证码（短信签名使用麓湖资质）；
 - 会话与权限全部在服务端校验，后台密码用 bcrypt / argon2 存储；
