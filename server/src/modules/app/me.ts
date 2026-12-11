@@ -6,6 +6,7 @@ import type { User } from '../../generated/prisma/client.ts';
 import { requireAccount, requireUser } from '../../lib/auth.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { ok, parse, phoneSchema, uuidSchema } from '../../lib/http.ts';
+import { checkOwnImages } from './tasks.ts';
 import { accountView, uniqueCode } from '../accounts.ts';
 
 /** 登录后 / GET /api/me 返回：用户、可切换的账号（门店与个人）、待审核的绑定与入驻 */
@@ -75,7 +76,8 @@ export default async function meRoutes(app: FastifyInstance) {
   // 没有绑定码：提交绑定申请，后台审核
   app.post('/api/bind/request', async (req) => {
     const { user } = await requireUser(req);
-    const b = parse(z.object({ accountId: uuidSchema, note: z.string().trim().max(200).default(''), photoUrl: z.string().url().max(500).or(z.literal('')).default('') }), req.body);
+    const b = parse(z.object({ accountId: uuidSchema, note: z.string().trim().max(200).default(''), photoUrl: z.string().max(200).default('') }), req.body);
+    if (b.photoUrl) await checkOwnImages(user.id, [b.photoUrl]); // 门头照 / 工作照：先上传得到 key
     const account = await prisma.account.findUnique({ where: { id: b.accountId } });
     if (!account || account.kind !== 'store' || account.status !== 'active') throw notFound('门店不存在');
     const ex = await prisma.accountMember.findUnique({ where: { userId_accountId: { userId: user.id, accountId: account.id } } });

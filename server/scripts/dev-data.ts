@@ -1,6 +1,7 @@
 /*
- * 本地联调用的示例数据：演示版的活动、权益与 6 家门店（不含积分，积分只能经审核发放产生）。
- * 用法：pnpm seed && pnpm dev-data；生产环境拒绝执行；已有活动 / 权益 / 同名门店时跳过，可重复执行。
+ * 本地联调用的示例数据：演示版的活动、权益、公益项目、商学院课程与 6 家门店（不含积分，积分只能经审核发放产生）。
+ * 用法：pnpm seed && pnpm dev-data；生产环境拒绝执行；各类已有数据时跳过，可重复执行。
+ * 页面内容（规则、Banner、工作人员等）不在这里写入：后台「内容管理」保存一次即存到服务端，未保存的项商户端显示演示默认内容。
  */
 import { prisma } from '../src/db.ts';
 import { env } from '../src/env.ts';
@@ -38,6 +39,17 @@ const REWARDS = [
   { name: '寻麓书馆 50 元抵扣券', desc: '寻麓书馆消费满 100 元可用', audience: 'all', cost: 80, stock: 30, category: '活动福利', cond: '每次限用 1 张', valid: '兑换后 60 天内使用' },
 ] as const;
 
+const CHARITY = [
+  { title: '冬日温暖捐', org: '麓湖社区发展基金会', summary: '为社区困难家庭送去过冬物资', desc: '为社区内的独居老人与困难家庭筹集棉被、取暖器等过冬物资，由基金会统一采购、志愿者入户发放。', guide: '通过麓湖社区发展基金会官方渠道捐赠（备注门店名称），保存到账截图或捐赠证书后，在本页上传申报。', target: 50000 },
+  { title: '社区图书角共建', org: '麓湖社区发展基金会', summary: '在社区公共空间设立 10 个图书角', desc: '在社区活动中心、湖畔步道等公共空间设立 10 个开放图书角，接受图书与书架捐赠，物资按确认价值折算。', guide: '捐款或捐赠图书 / 书架均可。物资捐赠由工作人员确认价值后折算计分。', target: 30000 },
+  { title: '湖岸生态守护', org: '麓湖社区发展基金会', summary: '湖岸植被修复与净滩行动', desc: '支持湖岸植被修复与每月净滩行动所需的工具、物资与专业指导。', guide: '通过基金会官方渠道捐赠后上传凭证；也可报名「湖岸净滩志愿行动」参与。', target: 20000 },
+];
+const day = (n: number, h: number) => { const d = new Date(Date.now() + n * 86400_000); d.setHours(h, 0, 0, 0); return d; };
+const COURSES = [
+  { title: '小店私域与会员运营', teacher: '许妍', startAt: day(3, 14), place: '麓坊中心 2F 多功能厅', points: 30, desc: '会员分层、社群欢迎语、复购活动设计。' },
+  { title: '用手机拍出门店质感', teacher: '周舟', startAt: day(10, 15), place: '湖畔草坪 · 户外', points: 30, desc: '光线、构图、修图三步。' },
+];
+
 const STORES = [
   ['湖畔手冲咖啡', '餐饮 · 咖啡', '林晓', 'A-102', 'CPI'], ['麓野烘焙', '餐饮 · 烘焙', '周野', 'A-108', 'CPI'], ['跃动瑜伽馆', '运动 · 健身', '许妍', 'B-201', '麓坊中心'],
   ['水岸花事', '零售 · 花艺', '陈默', 'A-115', 'CPI'], ['小麓书房', '文化 · 书店', '何川', 'C-003', '麓坊中心'], ['湖光骑行社', '运动 · 户外', '吴越', 'B-012', '麓坊中心'],
@@ -55,6 +67,16 @@ if ((await prisma.reward.count()) === 0) {
   for (const [i, r] of REWARDS.entries()) await prisma.reward.create({ data: { ...r, sort: i } });
   console.log(`权益：${REWARDS.length} 项`);
 } else console.log('已有权益，跳过');
+
+if ((await prisma.charityProject.count()) === 0) {
+  for (const [i, c] of CHARITY.entries()) await prisma.charityProject.create({ data: { ...c, sort: i } });
+  console.log(`公益项目：${CHARITY.length} 个`);
+} else console.log('已有公益项目，跳过');
+
+if ((await prisma.course.count()) === 0) {
+  for (const c of COURSES) await prisma.course.create({ data: c });
+  console.log(`商学院课程：${COURSES.length} 节`);
+} else console.log('已有课程，跳过');
 
 for (const [name, category, contact, unit, district] of STORES) {
   let a = await prisma.account.findFirst({ where: { kind: 'store', name } });

@@ -9,6 +9,8 @@ import { conflict, notFound } from '../../lib/errors.ts';
 import { ok, pageQuery, parse, skipTake, uuidSchema } from '../../lib/http.ts';
 import { uniqueBindCode, uniqueCode } from '../accounts.ts';
 import { grant, revokeGrant } from '../points/service.ts';
+import { fileUrl } from '../../lib/storage.ts';
+import { yearOf } from '../../lib/time.ts';
 
 const idParam = z.object({ id: uuidSchema });
 const STALE = '状态已变化，请刷新后重试';
@@ -23,10 +25,11 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
       prisma.claim.findMany({ where, include: { account: { select: { id: true, name: true, kind: true, code: true } }, user: { select: { name: true, phone: true } } }, orderBy: { createdAt: q.status === 'pending' ? 'asc' : 'desc' }, ...skipTake(q) }),
       prisma.claim.count({ where }),
     ]);
-    return ok({ items, total });
+    return ok({ items: items.map((c) => ({ ...c, amount: c.amount == null ? null : c.amount / 100, imageUrls: c.imageUrls.map((k) => fileUrl(k)) })), total });
   });
 
   // 通过：可调整实际发放分值（默认活动分值）；同一申报只能通过一次
+  // 公益捐赠不改分值时按年度累计折算：每 100 元计 10 分，不足 100 元的部分记入当年余额，下次申报合并计算
   app.post('/api/admin/claims/:id/approve', async (req) => {
     const { admin } = await requireAdmin(req);
     const { id } = parse(idParam, req.params);
@@ -34,9 +37,20 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
     const res = await prisma.$transaction(async (tx) => {
       const c = await tx.claim.findUnique({ where: { id } });
       if (!c) throw notFound('申报不存在');
-      const pts = b.points ?? c.points;
-      const upd = await tx.claim.updateMany({ where: { id, status: 'pending' }, data: { status: 'approved', points: pts, reviewedBy: admin.id, reviewedAt: new Date() } });
+      const upd = await tx.claim.updateMany({ where: { id, status: 'pending' }, data: { status: 'approved', reviewedBy: admin.id, reviewedAt: new Date() } });
       if (!upd.count) throw conflict(STALE, 'STALE');
+      let pts = b.points ?? c.points;
+      if (c.kind === 'charity' && c.amount) {
+        if (b.points === undefined || b.points === c.points) {
+          const year = yearOf();
+          const ys = await tx.accountYearSection.upsert({ where: { accountId_year: { accountId: c.accountId, year } }, create: { accountId: c.accountId, year }, update: {} });
+          const total = ys.donationCarry + c.amount;
+          pts = Math.floor(total / 10000) * 10;
+          await tx.accountYearSection.update({ where: { accountId_year: { accountId: c.accountId, year } }, data: { donationCarry: total % 10000 } });
+        }
+        if (c.projectId) await tx.charityProject.update({ where: { id: c.projectId }, data: { raised: { increment: Math.floor(c.amount / 100) }, donors: { increment: 1 } } });
+      }
+      await tx.claim.update({ where: { id }, data: { points: pts } });
       if (pts > 0) await grant(tx, { accountId: c.accountId, section: c.section, points: pts, title: c.title, refType: 'claim', refId: c.id, operatorId: admin.id });
       await audit(tx, req, admin.id, '通过积分申报', { type: 'claim', id }, { accountId: c.accountId, title: c.title, points: pts });
       return { id, points: pts };
@@ -67,6 +81,10 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
       const upd = await tx.claim.updateMany({ where: { id, status: 'approved' }, data: { status: 'revoked', reason } });
       if (!upd.count) throw conflict(STALE, 'STALE');
       await revokeGrant(tx, 'claim', c.id, c.title, admin.id);
+      // 公益捐赠：扣回项目已筹金额（不低于 0）；已并入年度余额的零头不回退
+      if (c.kind === 'charity' && c.projectId && c.amount) {
+        await tx.$executeRaw`UPDATE charity_projects SET raised = GREATEST(0, raised - ${Math.floor(c.amount / 100)}), donors = GREATEST(0, donors - 1) WHERE id = ${c.projectId}::uuid`;
+      }
       await audit(tx, req, admin.id, '撤回积分', { type: 'claim', id }, { accountId: c.accountId, title: c.title, points: c.points, reason });
     });
     return ok(null);
@@ -120,7 +138,7 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
       prisma.accountMember.findMany({ where, include: { user: { select: { id: true, name: true, phone: true, lastLoginAt: true } }, account: { select: { id: true, name: true, kind: true, code: true } } }, orderBy: { createdAt: 'desc' }, ...skipTake(q) }),
       prisma.accountMember.count({ where }),
     ]);
-    return ok({ items, total });
+    return ok({ items: items.map((m) => ({ ...m, photoUrl: fileUrl(m.photoUrl) })), total });
   });
 
   // 通过：门店还没有店长时成为店长，否则为店员

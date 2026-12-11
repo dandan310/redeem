@@ -80,7 +80,7 @@ model AccountMember {
   role       MemberRole   @default(staff)
   status     MemberStatus @default(pending)
   note       String       @default("")
-  photoUrl   String       @default("") @map("photo_url")
+  photoUrl   String       @default("") @map("photo_url") // 私有存储的文件 key
   reviewedBy String?      @map("reviewed_by") @db.Uuid
   reviewedAt DateTime?    @map("reviewed_at") @db.Timestamptz
   createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
@@ -211,12 +211,13 @@ model Claim {
   taskId     String?     @map("task_id") @db.Uuid
   task       Task?       @relation(fields: [taskId], references: [id])
   projectId  String?     @map("project_id") @db.Uuid
+  project    CharityProject? @relation(fields: [projectId], references: [id])
   section    Section
   title      String
   points     Int // 申报时为建议分值，通过后为实际发放分值
-  amount     Int?        // 捐赠金额（分），M3
+  amount     Int?        // 捐赠金额（分）
   note       String      @default("")
-  imageUrls  String[]    @default([]) @map("image_urls")
+  imageUrls  String[]    @default([]) @map("image_urls") // 私有存储的文件 key，读取时换成签名地址
   status     ClaimStatus @default(pending)
   reason     String      @default("")
   reviewedBy String?     @map("reviewed_by") @db.Uuid
@@ -261,7 +262,7 @@ model AccountYearSection {
   donation      Int     @default(0)
   synergy       Int     @default(0)
   community     Int     @default(0)
-  donationCarry Int     @default(0) @map("donation_carry") // 不足 100 元的捐赠余额（分），M3
+  donationCarry Int     @default(0) @map("donation_carry") // 不足 100 元的捐赠余额（分），年度内累计，跨年清零
   @@id([accountId, year])
   @@map("account_year_sections")
 }
@@ -360,4 +361,87 @@ model Order {
   @@index([status, createdAt])
   @@index([accountId, createdAt])
   @@map("orders")
+}
+
+/* ---------- 内容运营（M3） ---------- */
+
+// 后台维护的内容文档：rules / join / about / stats / banners / follow / friends / rotation / topics / staff / academy
+// 整份保存，version 用于防止两位运营同时编辑时互相覆盖
+model Content {
+  key       String   @id
+  value     Json
+  version   Int      @default(1)
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  @@map("contents")
+}
+
+model CharityProject {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String
+  org       String   @default("")
+  summary   String   @default("")
+  desc      String   @default("")
+  guide     String   @default("") // 参与指引
+  target    Int      @default(0) // 目标金额（元）
+  raised    Int      @default(0) // 已筹金额（元）：捐赠申报通过时累加，撤回时扣回，后台可手动校正
+  donors    Int      @default(0) // 参与门店（申报通过次数）
+  coverUrl  String   @default("") @map("cover_url")
+  active    Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  claims    Claim[]
+  @@map("charity_projects")
+}
+
+// 商学院课程：报名在麓客+小程序，课后按到场名单发商圈共生值
+model Course {
+  id        String        @id @default(uuid()) @db.Uuid
+  title     String
+  teacher   String        @default("")
+  startAt   DateTime      @map("start_at") @db.Timestamptz
+  place     String        @default("")
+  points    Int           @default(0) // 到场分值
+  desc      String        @default("")
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  awards    CourseAward[]
+  @@map("courses")
+}
+
+// 到场发分记录：同一门店同一课程只发一次
+model CourseAward {
+  courseId   String   @map("course_id") @db.Uuid
+  course     Course   @relation(fields: [courseId], references: [id])
+  accountId  String   @map("account_id") @db.Uuid
+  points     Int
+  operatorId String?  @map("operator_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  @@id([courseId, accountId])
+  @@map("course_awards")
+}
+
+enum LeadStatus {
+  new       // 待审核
+  contacted // 已联系
+  approved  // 已通过：该手机号绑定的门店标记为对应会员
+  invalid   // 未通过
+}
+
+// 入会申请（麓商友 / 麓商同行成员）
+model Lead {
+  id         String     @id @default(uuid()) @db.Uuid
+  name       String
+  company    String
+  phone      String
+  type       String // 麓商友成员 / 麓商同行成员
+  status     LeadStatus @default(new)
+  note       String     @default("") // 运营跟进备注
+  userId     String?    @map("user_id") @db.Uuid
+  reviewedBy String?    @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime?  @map("reviewed_at") @db.Timestamptz
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  @@index([status, createdAt])
+  @@index([phone])
+  @@map("leads")
 }

@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.ts';
 import { ok, pageQuery, parse, skipTake, uuidSchema } from '../../lib/http.ts';
 import { AUDIENCES, TASK_CATS, audienceOk } from '../../lib/rules.ts';
 import { yearOf } from '../../lib/time.ts';
+import { exists, fileUrl, ownsKey, userOwner } from '../../lib/storage.ts';
 import { pointsSummary } from '../points/service.ts';
 
 type TaskWithDistricts = Task & { districts: { district: District }[] };
@@ -25,7 +26,11 @@ const openNow = (): Prisma.TaskWhereInput => {
   return { active: true, AND: [{ OR: [{ startAt: null }, { startAt: { lte: now } }] }, { OR: [{ endAt: null }, { endAt: { gte: now } }] }] };
 };
 
-const imageUrls = z.array(z.string().url('图片地址不正确').max(500)).max(6, '最多 6 张图片').default([]);
+// 凭证图片：先 POST /api/uploads 得到 key，再随申报提交；只能引用自己上传的文件
+export const imageKeys = z.array(z.string().max(200)).max(6, '最多 6 张图片').default([]);
+export async function checkOwnImages(userId: string, keys: string[]) {
+  for (const k of keys) if (!ownsKey(k, userOwner(userId)) || !(await exists(k))) throw badRequest('图片不存在，请重新上传', 'BAD_IMAGE');
+}
 
 export default async function taskRoutes(app: FastifyInstance) {
   // 活动列表：scope=local 当前商圈、global 全域、all 全部；登录并选了账号时按参与对象过滤
@@ -53,7 +58,8 @@ export default async function taskRoutes(app: FastifyInstance) {
   // 活动申报：分值、板块、标题取自活动（服务端决定），后台审核时可调整分值
   app.post('/api/claims', async (req) => {
     const { user, account } = await requireAccount(req);
-    const b = parse(z.object({ taskId: uuidSchema, note: z.string().trim().max(500).default(''), imageUrls }), req.body);
+    const b = parse(z.object({ taskId: uuidSchema, note: z.string().trim().max(500).default(''), imageUrls: imageKeys }), req.body);
+    await checkOwnImages(user.id, b.imageUrls);
     const task = await prisma.task.findFirst({ where: { id: b.taskId, ...openNow() } });
     if (!task) throw notFound('活动不存在、已下架或不在活动时间内');
     if (!audienceOk(task.audience, account.kind)) throw badRequest('该活动' + AUDIENCES[task.audience] + '参加', 'AUDIENCE');
@@ -96,7 +102,8 @@ export default async function taskRoutes(app: FastifyInstance) {
   });
 }
 
-export const claimView = (c: { id: string; kind: string; taskId: string | null; section: string; title: string; points: number; note: string; imageUrls: string[]; status: string; reason: string; createdAt: Date; reviewedAt: Date | null }) => ({
-  id: c.id, kind: c.kind, taskId: c.taskId, section: c.section, title: c.title, points: c.points, note: c.note, imageUrls: c.imageUrls,
+export const claimView = (c: { id: string; kind: string; taskId: string | null; projectId: string | null; amount: number | null; section: string; title: string; points: number; note: string; imageUrls: string[]; status: string; reason: string; createdAt: Date; reviewedAt: Date | null }) => ({
+  id: c.id, kind: c.kind, taskId: c.taskId, projectId: c.projectId, amount: c.amount == null ? null : c.amount / 100, // 元
+  section: c.section, title: c.title, points: c.points, note: c.note, imageUrls: c.imageUrls.map((k) => fileUrl(k)),
   status: c.status, reason: c.reason, createdAt: c.createdAt, reviewedAt: c.reviewedAt,
 });

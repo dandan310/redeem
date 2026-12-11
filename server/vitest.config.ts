@@ -15,6 +15,7 @@ export default defineConfig({
       JWT_APP_SECRET: 'test-app-secret-0123456789abcdef0123456789',
       JWT_ADMIN_SECRET: 'test-admin-secret-0123456789abcdef012345678',
       SMS_MODE: 'dev',
+      UPLOAD_DIR: 'node_modules/.cache/lsl-test-uploads',
     },
   },
 });

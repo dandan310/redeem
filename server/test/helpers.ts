@@ -13,7 +13,7 @@ export async function resetDb() {
 type Opts = { token?: string; account?: string; body?: unknown; query?: Record<string, string>; ip?: string };
 
 export function client(app: FastifyInstance) {
-  async function call(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, o: Opts = {}) {
+  async function call(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, o: Opts = {}) {
     const headers: Record<string, string> = {};
     if (o.token) headers.authorization = 'Bearer ' + o.token;
     if (o.account) headers['x-account-id'] = o.account;

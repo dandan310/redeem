@@ -2,7 +2,7 @@
 
 Node.js（TypeScript）+ Fastify + Prisma + PostgreSQL。方案见 [`../docs/正式版技术方案.md`](../docs/正式版技术方案.md)。
 
-当前进度：**M1 核心闭环**（短信登录、门店绑定 / 入驻、个人账号、活动与申报、后台审核发分 / 撤回、积分明细与年度贡献值、后台登录与操作日志）+ **M2 权益兑换**（权益管理、兑换下单（幂等、并发不超兑 / 不超扣）、订单流转与取消退分、对账）。商户端（`api.js`）与运营后台（`admin-api.js`）页面已接入；公益、商学院、Banner、内容等栏目仍是演示数据（M3）。
+当前进度：**M1 核心闭环**（短信登录、门店绑定 / 入驻、个人账号、活动与申报、后台审核发分 / 撤回、积分明细与年度贡献值、后台登录与操作日志）+ **M2 权益兑换**（权益管理、兑换下单（幂等、并发不超兑 / 不超扣）、订单流转与取消退分、对账）+ **M3 内容运营**（内容文档：规则 / Banner / 工作人员 / 商学院入口等，公益项目与捐赠折算，商学院到场发分，入会申请，首页统计，图片上传）。商户端（`api.js`）与运营后台（`admin-api.js`）页面已全部接入。
 
 ## 本地运行
 
@@ -29,12 +29,13 @@ pnpm dev
 ### 页面联调（商户端 + 运营后台）
 
 ```bash
-pnpm dev-data                 # 示例活动与 6 家门店（打印各店绑定码），可重复执行，生产环境拒绝
+pnpm dev-data                 # 示例活动、权益、公益项目、课程与 6 家门店（打印各店绑定码），可重复执行，生产环境拒绝
 WEB_ROOT=.. pnpm dev          # 由本服务同时提供页面：http://localhost:3000/ 与 /admin.html
 ```
 
 - `WEB_ROOT` 指向仓库根目录时，服务端提供商户端与运营后台页面，并让 `/config.js` 返回 `{ api: '/api' }` 打开接口模式；只放行根目录的 html / js / css 与 `assets/`，仓库其他文件一律 404。
-- 运营后台用 `pnpm seed` 建的超级管理员登录（首次登录须改密）；接口模式下尚未接入的栏目顶部有提示，修改不保存。
+- 运营后台用 `pnpm seed` 建的超级管理员登录（首次登录须改密）。页面内容在后台保存过一次后才存到服务端，之前商户端显示演示默认内容。
+- 上传的图片存在 `UPLOAD_DIR`（默认 `server/uploads/`，不入库）；M4 换成阿里云 OSS 时只改 `src/lib/storage.ts`。
 - 直接用 `python3 -m http.server` 打开仓库根目录时 `config.js` 的 `api` 为空，仍是演示版。
 - 生产环境由 Nginx 提供静态文件并反代 `/api`，部署时把 `config.js` 的 `api` 改成 `'/api'`。
 
@@ -44,7 +45,7 @@ WEB_ROOT=.. pnpm dev          # 由本服务同时提供页面：http://localhos
 |---|---|
 | `pnpm test` | 运行测试（自动重建独立的 `lsl_test` 库，需要上面的 Docker 数据库） |
 | `pnpm typecheck` | 类型检查 |
-| `pnpm dev-data` | 写入本地联调示例数据（活动、权益、门店） |
+| `pnpm dev-data` | 写入本地联调示例数据（活动、权益、公益项目、课程、门店） |
 | `pnpm reconcile` | 手动对账（积分 = 流水合计、年度分项、订单扣分 / 退回流水），不一致时退出码 1；服务内的定时任务也会跑同一检查 |
 | `pnpm db:migrate --name xxx` | 修改 `prisma/schema.prisma` 后生成并应用迁移 |
 | `pnpm db:deploy` | 生产 / 测试环境执行迁移 |
@@ -57,9 +58,13 @@ WEB_ROOT=.. pnpm dev          # 由本服务同时提供页面：http://localhos
 - **积分只能经 `src/modules/points/service.ts` 修改**（发分 `grant` / `revokeGrant`；兑换 `spend` / `refund` 只动可用积分与流水、不动年度分项），保证在调用方的同一个事务里一起变动；`reconcile()` 用于对账。
 - 兑换：同一事务里条件扣库存（`stock > 0`）→ 建订单 → 条件扣分（`points >= cost`），任一步失败整体回滚；`Idempotency-Key` 请求头（按账号唯一）保证重试 / 连点只生成一笔订单。数据库另有 `stock >= 0` 的 CHECK 约束兜底。
 - 审核类操作用 `updateMany({ where: { id, status: 'pending' } })` 判断影响行数，防止重复审核。
+- 图片：商户 `POST /api/uploads`、后台 `POST /api/admin/uploads`，请求体 `{ dataUrl }`（JPG / PNG / WebP，≤ 3 MB，按文件头校验）。数据库只存 key：`public/…` 直接以 `/api/files/public/…` 访问；`private/u-<userId>/…`（申报凭证、绑定照片）只能由上传者本人引用，读取时返回 1 小时有效的签名地址。
+- 内容文档（`contents` 表，一个 key 一份 JSON）：`PUT /api/admin/contents/:key { value, version }` 整份覆盖，`version` 与当前不一致返回 409（新建传 0）；图片字段只接受本系统公开文件、`assets/` 或 https 地址，链接字段不能含空格 / 引号。
+- 公益捐赠：申报金额存为分；审核时不改分值则按年度累计折算（每 100 元 10 分，零头记入 `account_year_sections.donation_carry`，跨年清零），并计入项目已筹金额与人次，撤回时扣回。
+- 商学院到场发分：`course_awards` 以（课程, 门店）为主键，同一门店同一课程只发一次。
 
-## 接口（M1 / M2）
+## 接口（M1–M3）
 
-商户端：`POST /api/auth/sms` · `POST /api/auth/login` · `POST /api/auth/logout` · `GET/PATCH /api/me` · `POST /api/accounts/personal` · `POST /api/bind/code` · `POST /api/bind/request` · `POST /api/applications` · `GET /api/districts` · `GET /api/stores` · `GET /api/members` · `DELETE /api/members/:id`（店长移除店员） · `GET /api/tasks` · `GET /api/tasks/:id` · `POST /api/claims` · `GET /api/claims/mine` · `GET /api/ledger` · `GET /api/contrib` · `GET /api/rewards` · `POST /api/orders`（带 `Idempotency-Key`）· `GET /api/orders/mine`
+商户端：`POST /api/auth/sms` · `POST /api/auth/login` · `POST /api/auth/logout` · `GET/PATCH /api/me` · `POST /api/accounts/personal` · `POST /api/bind/code` · `POST /api/bind/request` · `POST /api/applications` · `GET /api/districts` · `GET /api/stores` · `GET /api/members` · `DELETE /api/members/:id`（店长移除店员） · `GET /api/tasks` · `GET /api/tasks/:id` · `POST /api/claims` · `GET /api/claims/mine` · `GET /api/ledger` · `GET /api/contrib` · `GET /api/rewards` · `POST /api/orders`（带 `Idempotency-Key`）· `GET /api/orders/mine` · `POST /api/uploads` · `GET /api/files/*` · `GET /api/content` · `GET /api/charity` · `POST /api/claims/charity` · `GET /api/stats` · `POST /api/leads`（游客可提交）
 
-后台：`POST /api/admin/auth/login|logout|password` · `GET /api/admin/me` · `GET /api/admin/claims` · `POST /api/admin/claims/:id/approve|reject|revoke` · `GET /api/admin/applications` · `POST /api/admin/applications/:id/review` · `GET /api/admin/members` · `POST /api/admin/members/:id/review` · `GET/POST/PATCH /api/admin/districts` · `GET/POST/PATCH /api/admin/tasks` · `POST /api/admin/tasks/:id/toggle` · `GET/POST /api/admin/accounts` · `PATCH /api/admin/accounts/:id` · `POST /api/admin/accounts/:id/bind-code/reset` · `PATCH/DELETE /api/admin/members/:id` · `POST /api/admin/users/:id/force-logout` · `GET/POST /api/admin/admins`、`PATCH /api/admin/admins/:id`、`POST /api/admin/admins/:id/reset-password|status`（仅超级管理员）· `GET/POST /api/admin/rewards`、`PATCH /api/admin/rewards/:id`、`POST /api/admin/rewards/:id/toggle` · `GET /api/admin/orders`、`PATCH /api/admin/orders/:id { status, reason }`（待处理 → 处理中 → 已完成；未完成可取消，取消时同一事务退回积分与库存）· `GET /api/admin/audit-logs`
+后台：`POST /api/admin/auth/login|logout|password` · `GET /api/admin/me` · `GET /api/admin/claims` · `POST /api/admin/claims/:id/approve|reject|revoke` · `GET /api/admin/applications` · `POST /api/admin/applications/:id/review` · `GET /api/admin/members` · `POST /api/admin/members/:id/review` · `GET/POST/PATCH /api/admin/districts` · `GET/POST/PATCH /api/admin/tasks` · `POST /api/admin/tasks/:id/toggle` · `GET/POST /api/admin/accounts` · `PATCH /api/admin/accounts/:id` · `POST /api/admin/accounts/:id/bind-code/reset` · `PATCH/DELETE /api/admin/members/:id` · `POST /api/admin/users/:id/force-logout` · `GET/POST /api/admin/admins`、`PATCH /api/admin/admins/:id`、`POST /api/admin/admins/:id/reset-password|status`（仅超级管理员）· `GET/POST /api/admin/rewards`、`PATCH /api/admin/rewards/:id`、`POST /api/admin/rewards/:id/toggle` · `GET /api/admin/orders`、`PATCH /api/admin/orders/:id { status, reason }`（待处理 → 处理中 → 已完成；未完成可取消，取消时同一事务退回积分与库存）· `POST /api/admin/uploads` · `GET /api/admin/contents`、`PUT /api/admin/contents/:key` · `GET/POST /api/admin/charity`、`PATCH /api/admin/charity/:id`、`PATCH /api/admin/charity/:id/meta`（上下线 / 排序）· `GET/POST /api/admin/courses`、`PATCH/DELETE /api/admin/courses/:id`（已发分的不能删）、`POST /api/admin/courses/:id/award { accountIds }` · `GET /api/admin/leads`、`PATCH /api/admin/leads/:id { status, note }`（通过时该手机号绑定的门店标记会员）· `GET /api/admin/audit-logs`

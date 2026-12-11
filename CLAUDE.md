@@ -49,10 +49,10 @@ Node.js + TypeScript + Fastify + Prisma 7（`@prisma/adapter-pg`）+ PostgreSQL�
 ### 页面接入（`config.js` + `api.js` / `admin-api.js`）
 
 - `index.html` 加载顺序：`config.js` → `store.js` → `api.js` → `fx.js` → `app.js`。`config.js` 的 `LSL_CONFIG.api` 为空是演示版；有值时 `store.js` 不读写 localStorage（每次用种子数据），`api.js` 覆盖 `window.LSL` 中登录、账号、绑定、入驻、活动、申报、积分、成员相关方法。
-- `api.js` 把服务端数据写进 `LSL.db()` 的 `users / merchants / members / tasks / claims / ledger / districts`，页面读取仍是同步的；写方法返回 `Promise<{ ok, msg }>`（不 reject），完成后重新拉取并 `onChange('remote')`。`LSL.API` 为真表示接口模式，`LSL.ready` 为首轮拉取。
+- `api.js` 把服务端数据写进 `LSL.db()` 的 `users / merchants / members / tasks / claims / ledger / districts / rewards / orders / charity / content / staff / academy`，页面读取仍是同步的；写方法返回 `Promise<{ ok, msg }>`（不 reject），完成后重新拉取并 `onChange('remote')`。`LSL.API` 为真表示接口模式，`LSL.ready` 为首轮拉取。
 - `app.js` 调业务写方法一律用 `when(r, fn, btn)`，同时兼容演示版的同步返回。新增写操作时同样处理。
-- 尚未有接口的功能（公益捐赠、入会申请）在接口模式返回「即将开放」；凭证图片上传在 OSS 直传接入前隐藏；Banner、公益、商学院、内容仍是本地种子数据。兑换走 `POST /orders`，`api.js` 每次点击生成一个 `Idempotency-Key`；订单状态在前端仍用中文（待处理 / 处理中 / 已完成 / 已取消），接口层与服务端英文枚举互转。
-- 运营后台：`admin.html` 加载 `config.js` → `store.js` → `admin-api.js` → `fx.js` → `admin.js`。`admin-api.js` 覆盖后台登录、审核、商户 / 成员、商圈、活动（`LSL.upsert` / `remove` 对 `tasks` / `districts` / `merchants` 走接口，其余集合仍是本地演示数据）、后台账号；角色在前端仍叫 `ops`，与服务端 `operator` 互转。`admin.js` 里写操作用 `when()` / `saved()`（弹窗 `onSave` 可返回 Promise，失败返回 `false` 保持弹窗）；`API` 为真时隐藏删除等服务端不支持的入口，`LOCAL_ONLY` 栏目顶部提示演示数据。
+- 页面内容（规则、Banner、工作人员、商学院入口等）是服务端的「内容文档」（`GET /content`）；服务端还没有的 key 用种子数据兜底（工作人员 / 商友 / 轮值 / 对接事项为空）。凭证与绑定照片先 `POST /uploads` 存私有存储，提交时只传 key，读取时服务端返回带过期时间的签名地址。兑换走 `POST /orders`，`api.js` 每次点击生成一个 `Idempotency-Key`；订单状态在前端仍用中文（待处理 / 处理中 / 已完成 / 已取消），接口层与服务端英文枚举互转。
+- 运营后台：`admin.html` 加载 `config.js` → `store.js` → `admin-api.js` → `fx.js` → `admin.js`。`admin-api.js` 覆盖后台登录、审核、商户 / 成员、商圈、活动、权益与订单、公益项目、商学院课程与到场发分、入会申请（`LSL.upsert` / `remove` 按集合走接口）、后台账号；内容文档仍由 `admin.js` 直接改 `db.content` / `db.staff` / `db.academy` 后调 `LSL.save()`，`admin-api.js` 比较差异、把变动的文档带版本号整份 PUT（其中 `data:` 图片先上传换成地址，SVG 先转 JPG），失败通过 `lsl-error` 事件提示；角色在前端仍叫 `ops`，与服务端 `operator` 互转。`admin.js` 里写操作用 `when()` / `saved()`（弹窗 `onSave` 可返回 Promise，失败返回 `false` 保持弹窗）；`API` 为真时隐藏删除等服务端不支持的入口；还没接入接口的栏目放进 `LOCAL_ONLY`（目前为空），顶部会提示演示数据。
 
 ## 注意
 

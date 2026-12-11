@@ -47,7 +47,7 @@
   }
   var API = !!LSL.API;
   // 接口模式下仍是本地演示数据的栏目（刷新页面即恢复）
-  var LOCAL_ONLY = { charity: 1, academy: 1, banners: 1, content: 1, staff: 1, leads: 1, stats: 1 };
+  var LOCAL_ONLY = {};
   function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2000); }
   function fxNum(cls, val, key, colors) {
     return '<span class="' + cls + '" data-fx data-fx-key="' + esc(key) + '" data-fx-step="2" data-fx-duration="2000"' + (colors ? ' data-fx-colors="' + colors + '"' : '') + '><span class="fx-line">' + val + '</span></span>';
@@ -364,8 +364,10 @@
       function (fd) {
         var mids = fd.getAll('mids');
         if (!mids.length) { toast('请勾选到场门店'); return false; }
-        var r = LSL.awardCourse(cid, mids);
-        toast(r.ok ? '已向 ' + r.count + ' 家门店各发放 ' + r.points + ' 分' : r.msg);
+        return when(LSL.awardCourse(cid, mids), function (r) {
+          toast(r.ok ? '已向 ' + r.count + ' 家门店各发放 ' + r.points + ' 分' : r.msg);
+          return r.ok ? undefined : false;
+        });
       }, '确认发分');
   }
 
@@ -452,12 +454,12 @@
     var h = head('公益项目', list.filter(function (p) { return p.active; }).length + ' 个上线中');
     h += '<div class="a-sub">商户端「公益参与」 <button class="btn sm" data-charity-edit="">＋ 新增项目</button></div>';
     h += '<table class="tbl rv"><tr><th>配图</th><th>项目</th><th>已筹 / 目标</th><th>参与门店</th><th>待审核申报</th><th>排序</th><th>状态</th><th>操作</th></tr>' + list.map(function (p, i) {
-      var pend = db.claims.filter(function (c) { return c.projectId === p.id && c.status === 'pending'; }).length;
+      var pend = p.pending != null ? p.pending : db.claims.filter(function (c) { return c.projectId === p.id && c.status === 'pending'; }).length;
       return '<tr><td>' + (p.image ? '<img class="thumb wide" src="' + p.image + '" data-view alt="" />' : '—') + '</td><td><b>' + esc(p.title) + '</b><br><small>' + esc(p.org) + ' · ' + esc(p.summary) + '</small></td>' +
         '<td class="num">' + fmtNum(p.raised) + '<small> / ' + fmtNum(p.target) + ' 元</small></td><td class="num">' + (p.donors || 0) + '</td><td>' + (pend ? '<span class="status pending">' + pend + ' 条</span>' : '<small>—</small>') + '</td>' +
         '<td><div class="ops"><button class="btn sm ghost" data-cmove="' + p.id + ':-1"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm ghost" data-cmove="' + p.id + ':1"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button></div></td>' +
         '<td><span class="status ' + (p.active ? 'active' : 'off') + '">' + (p.active ? '上线' : '下线') + '</span></td>' +
-        '<td><div class="ops"><button class="btn sm green" data-charity-edit="' + p.id + '">编辑</button><button class="btn sm ghost" data-toggle="charity:' + p.id + '">' + (p.active ? '下线' : '上线') + '</button><button class="btn sm ghost" data-del="charity:' + p.id + '">删除</button></div></td></tr>';
+        '<td><div class="ops"><button class="btn sm green" data-charity-edit="' + p.id + '">编辑</button><button class="btn sm ghost" data-toggle="charity:' + p.id + '">' + (p.active ? '下线' : '上线') + '</button>' + (API ? '' : '<button class="btn sm ghost" data-del="charity:' + p.id + '">删除</button>') + '</div></td></tr>';
     }).join('') + '</table><p class="mono" style="margin-top:12px;letter-spacing:.06em">商户选择项目 → 按指引捐赠 → 上传凭证申报 → 「审核中心」通过后发放公益捐赠值，并自动计入项目已筹金额</p>';
     return h;
   }
@@ -779,9 +781,9 @@
       var oi = olist.findIndex(function (x) { return x.id === p[0]; }), oj = oi + Number(p[1]);
       if (olist[oj]) {
         var oo = olist[oi].order, oa = olist[oi], ob = olist[oj];
-        if (API && d.dmove) { // 商圈排序存在服务端：两条都写新序号（序号相同时按位置重新编号）
-          var na = oo === ob.order ? oj + 1 : ob.order, nb = oo === ob.order ? oi + 1 : oo;
-          return when(Promise.all([LSL.upsert('districts', { id: oa.id, order: na }), LSL.upsert('districts', { id: ob.id, order: nb })]), function (xs) { var bad = xs.filter(function (x) { return !x.ok; })[0]; if (bad) toast(bad.msg); }, t);
+        if (API) { // 商圈 / 公益排序存在服务端：两条都写新序号（序号相同时按位置重新编号）
+          var na = oo === ob.order ? oj + 1 : ob.order, nb = oo === ob.order ? oi + 1 : oo, ol = d.dmove ? 'districts' : 'charity';
+          return when(Promise.all([LSL.upsert(ol, { id: oa.id, order: na }), LSL.upsert(ol, { id: ob.id, order: nb })]), function (xs) { var bad = xs.filter(function (x) { return !x.ok; })[0]; if (bad) toast(bad.msg); }, t);
         }
         olist[oi].order = olist[oj].order; olist[oj].order = oo; LSL.save();
       }
@@ -790,7 +792,11 @@
     else if (d.order) { p = d.order.split(':'); return act(LSL.setOrderStatus(p[0], p[1]), '已更新为' + p[1]); }
     else if (d.orderCancel) { var cr = prompt('取消原因（商户可见），取消后退回积分与库存', ''); if (cr === null) return; return act(LSL.cancelOrder(d.orderCancel, cr), '已取消，积分已退回'); }
     else if (d.export !== undefined) return exportLeads();
-    else if (d.leadNote) { var ld = LSL.find('leads', d.leadNote); var note = prompt('跟进备注', ld.note || ''); if (note === null) return; ld.note = note; LSL.save(); }
+    else if (d.leadNote) {
+      var ld = LSL.find('leads', d.leadNote); var note = prompt('跟进备注', ld.note || ''); if (note === null) return;
+      if (API) return act(LSL.setLeadNote(ld.id, note), '备注已保存');
+      ld.note = note; LSL.save();
+    }
     else if (d.adminAdd !== undefined) return editAdmin('');
     else if (d.adminEdit) return editAdmin(d.adminEdit);
     else if (d.adminReset) { var ad = LSL.find('admins', d.adminReset); if (!confirm('重置 ' + ad.username + ' 的密码？旧密码将立即失效。')) return; return when(LSL.resetAdminPassword(d.adminReset), function (r) { if (!r.ok) return toast(r.msg); render(); showPassword('密码已重置', ad.username, r.password); }, t); }
@@ -827,9 +833,15 @@
   }
   function onChange(e) {
     var s = e.target;
-    if (s.dataset && s.dataset.leadStatus) { var r = LSL.setLeadStatus(s.dataset.leadStatus, s.value); toast(r.marked && r.marked.length ? '已通过，已标记会员门店：' + r.marked.join('、') : '已更新为' + LSL.LEAD_STATUS[s.value]); render({ quiet: true }); }
+    if (s.dataset && s.dataset.leadStatus) {
+      when(LSL.setLeadStatus(s.dataset.leadStatus, s.value), function (r) {
+        toast(r.ok === false ? r.msg : r.marked && r.marked.length ? '已通过，已标记会员门店：' + r.marked.join('、') : '已更新为' + LSL.LEAD_STATUS[s.value]);
+        render({ quiet: true });
+      });
+    }
   }
 
+  window.addEventListener('lsl-error', function (e) { toast(e.detail); });
   LSL.onChange(function (src) { if (src === 'remote' && $main && !document.querySelector('.a-modal') && LSL.admin()) render({ quiet: true }); });
   window.addEventListener('hashchange', function () { cur = location.hash.slice(1); if ($main) render(); });
 

@@ -565,7 +565,7 @@
       h += '<form id="codeBind"><label class="field"><span>门店绑定码</span><input name="code"' + (LSL.API ? ' autocapitalize="characters" maxlength="8" placeholder="6 位字母数字"' : ' inputmode="numeric" maxlength="6" placeholder="4 位数字"') + ' required /><div class="hint">向店长索取（我的 → 门店成员），或扫门店专属二维码自动填入。' + (LSL.API ? '' : '演示：' + esc(pm.name) + ' 的绑定码是 ' + esc(pm.bindCode)) + '</div></label><button class="btn block" type="submit">立即绑定</button></form>';
     } else {
       h += '<form id="reviewBind"><label class="field"><span>你的称呼</span><input name="name" value="' + esc(u.name) + '" placeholder="如：小王（店员）" /></label><label class="field"><span>补充说明</span><textarea name="note" placeholder="如：新入职店员，负责周末班"></textarea></label>' +
-        (LSL.API ? '' : '<label class="field"><span>门头照 / 工作照（选填）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label>') + '<button class="btn block" type="submit">提交审核</button></form>';
+        '<label class="field"><span>门头照 / 工作照（选填）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label><button class="btn block" type="submit">提交审核</button></form>';
     }
     return h;
   }
@@ -696,7 +696,7 @@
       '<p class="muted" style="font-size:12px;margin:6px 0 16px">计分：' + esc(t.pointsText) + ' · 核验：' + esc(t.verify) + '</p><form id="claimForm">' +
       '<label class="field"><span>情况说明</span><textarea name="note" placeholder="参与时间、内容等"></textarea></label>' +
       // 正式版：图片要先直传 OSS，接入前先不显示上传，凭证由工作人员现场核验
-      (LSL.API ? '<p class="muted" style="font-size:12px;margin:-4px 0 14px">凭证图片上传即将开放，可先在说明中写清参与情况，工作人员核验后发分。</p>' : '<label class="field"><span>上传凭证（' + esc(t.verify) + '）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label>') +
+      '<label class="field"><span>上传凭证（' + esc(t.verify) + '）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label>' +
       '<button class="btn block" type="submit">提交申报</button><p class="mono" style="margin-top:12px;letter-spacing:.06em;text-align:center">提交后由运营审核，通过即发放积分</p></form>';
     sheet('提交积分申报', body, function (el, close) {
       var img = bindUpload(el);

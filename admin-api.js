@@ -1,7 +1,10 @@
-/* 麓商联 · 运营后台接口层（M1：登录、审核中心、商户 / 个人账号、门店成员、商圈、活动、后台账号、操作日志；M2：权益、兑换订单）
+/* 麓商联 · 运营后台接口层（M1：登录、审核中心、商户 / 个人账号、门店成员、商圈、活动、后台账号、操作日志；M2：权益、兑换订单；
+ * M3：内容管理 / Banner / 工作人员 / 商学院入口（内容文档）、公益项目、商学院课程与到场发分、入会申请、图片上传）
  * config.js 的 LSL_CONFIG.api 有值时启用，在 store.js 之后加载，替换 window.LSL 中对应的方法。
  * 与商户端 api.js 相同的做法：服务端数据写进 LSL.db() 的对应集合，页面同步读取；写操作返回 Promise<{ ok, msg }>（不会 reject），
- * 完成后重新拉取并 onChange('remote')。公益、商学院、Banner、内容、工作人员、入会申请仍是本地演示数据（刷新即恢复）。
+ * 完成后重新拉取并 onChange('remote')。
+ * 内容文档（db.content.* / db.staff / db.academy 的海报与链接）仍由 admin.js 直接修改后调用 LSL.save()：这里比较保存前后的差异，
+ * 只把变动的文档整份 PUT 到服务端（带版本号，别人改过会被拒绝）；其中的 data: 图片先上传换成地址。
  */
 (function (global) {
   'use strict';
@@ -13,7 +16,10 @@
   var EMPTY = { donation: 0, synergy: 0, community: 0 };
   // 服务端角色 operator ↔ 演示版 ops
   var ROLE_IN = { 'super': 'super', operator: 'ops' }, ROLE_OUT = { 'super': 'super', ops: 'operator' };
-  var S = { admin: null, admins: [], pending: [], recent: [], apps: [], binds: [], stores: [], persons: [], districts: [], tasks: [], logs: [], rewards: [], orders: [] };
+  var S = { admin: null, admins: [], pending: [], recent: [], apps: [], binds: [], stores: [], persons: [], districts: [], tasks: [], logs: [], rewards: [], orders: [], contents: {}, charity: [], courses: [], leads: [], stats: null };
+  var SEED = JSON.parse(JSON.stringify({ content: LSL.db().content, academy: LSL.db().academy }));
+  var EMPTY_IF_MISSING = { staff: 1, friends: 1, rotation: 1, topics: 1 };
+  var SNAP = {}; // 各内容文档最近一次与服务端一致的 JSON
   var ORDER_ST = { pending: '待处理', processing: '处理中', done: '已完成', cancelled: '已取消' }, ORDER_KEY = { '待处理': 'pending', '处理中': 'processing', '已完成': 'done', '已取消': 'cancelled' };
   var listeners = [];
 
@@ -56,7 +62,7 @@
 
     db.districts = S.districts.map(function (d) { return { id: d.id, name: d.name, desc: '', order: d.sort, active: d.active }; });
     db.claims = S.pending.concat(S.recent.filter(function (c) { return c.status !== 'pending'; })).map(function (c) {
-      return { id: c.id, merchantId: ref(c.account), userId: user(c.user && { id: 'u-' + c.id, phone: c.user.phone, name: c.user.name }), taskId: c.taskId, section: c.section, title: c.title,
+      return { id: c.id, merchantId: ref(c.account), userId: user(c.user && { id: 'u-' + c.id, phone: c.user.phone, name: c.user.name }), taskId: c.taskId, projectId: c.projectId || '', amount: c.amount || 0, section: c.section, title: c.title,
         points: c.points, note: c.note || '', image: (c.imageUrls || [])[0] || '', status: c.status, reason: c.reason || '', createdAt: ts(c.createdAt), reviewedAt: ts(c.reviewedAt) };
     });
     db.applications = S.apps.map(function (a) {
@@ -77,12 +83,94 @@
     db.orders = S.orders.map(function (o) {
       return { id: o.id, no: o.no, merchantId: ref(o.account), rewardId: o.rewardId, name: o.name, cost: o.cost, status: ORDER_ST[o.status] || o.status, reason: o.reason || '', createdAt: ts(o.createdAt) };
     });
+    projectContent(db);
+    db.charity = S.charity.map(function (p) {
+      return { id: p.id, title: p.title, org: p.org, summary: p.summary, desc: p.desc, guide: p.guide, target: p.target, raised: p.raised, donors: p.donors, image: p.image, active: p.active, order: p.sort, pending: p.pending || 0 };
+    });
+    db.leads = S.leads.map(function (l) {
+      return { id: l.id, name: l.name, company: l.company, phone: l.phone, type: l.type, status: l.status, note: l.note || '', stores: l.stores || [], createdAt: ts(l.createdAt) };
+    });
     db.admins = S.admins.map(adminOf);
     db.adminLogs = S.logs.map(function (l) {
       var d = l.detail || {}, what = d.name || d.title || d.username || '';
       return { id: l.id, adminName: l.admin ? (l.admin.name || l.admin.username) : '系统', action: l.action + (what ? '：' + what : ''), createdAt: ts(l.createdAt) };
     });
     db.ledger = []; db.sessions = [];
+  }
+
+  /* ---------- 内容文档 ---------- */
+  function docOf(db, k) { return k === 'staff' ? db.staff : k === 'academy' ? { poster: db.academy.poster || '', qr: db.academy.qr || '', link: db.academy.link || '' } : db.content[k]; }
+  function contentKeys() { return Object.keys(SEED.content).concat(['staff', 'academy']); }
+  function projectContent(db) {
+    var srv = S.contents, ct = {};
+    Object.keys(SEED.content).forEach(function (k) {
+      ct[k] = srv[k] ? srv[k].value : EMPTY_IF_MISSING[k] ? [] : JSON.parse(JSON.stringify(SEED.content[k]));
+    });
+    db.content = ct;
+    db.staff = srv.staff ? srv.staff.value : [];
+    var ac = srv.academy ? srv.academy.value : SEED.academy;
+    db.academy = { poster: ac.poster || '', qr: ac.qr || '', link: ac.link || '', courses: S.courses.map(function (c) {
+      return { id: c.id, title: c.title, teacher: c.teacher, start: ts(c.startAt), place: c.place, points: c.points, desc: c.desc, active: c.active, awarded: c.awarded || [] };
+    }) };
+    contentKeys().forEach(function (k) { SNAP[k] = JSON.stringify(docOf(db, k)); });
+  }
+  // data: 图片上传后换成地址；SVG（演示默认 Banner 等）先在浏览器里转成 JPG，服务端不接收 SVG
+  function rasterize(dataUrl) {
+    return new Promise(function (resolve) {
+      var im = new Image();
+      im.onload = function () {
+        var w = im.naturalWidth || 800, h = im.naturalHeight || 800, cv = document.createElement('canvas');
+        cv.width = w; cv.height = h; var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+        resolve(cv.toDataURL('image/jpeg', 0.86));
+      };
+      im.onerror = function () { resolve(''); };
+      im.src = dataUrl;
+    });
+  }
+  function uploadOne(d) {
+    var p = /^data:image\/(jpeg|png|webp);base64,/.test(d) ? Promise.resolve(d) : rasterize(d);
+    return p.then(function (x) {
+      if (!x) return { ok: false, msg: '图片无法读取，请重新上传' };
+      return req('POST', '/uploads', { dataUrl: x });
+    });
+  }
+  function withUploads(v) {
+    var jobs = [];
+    (function walk(o) {
+      if (Array.isArray(o)) return o.forEach(walk);
+      if (o && typeof o === 'object') Object.keys(o).forEach(function (k) {
+        if (typeof o[k] === 'string' && /^data:image\//.test(o[k])) jobs.push(uploadOne(o[k]).then(function (r) { if (!r.ok) throw r; o[k] = r.data.url; }));
+        else walk(o[k]);
+      });
+    })(v);
+    return Promise.all(jobs).then(function () { return { ok: true, value: v }; }, function (r) { return fail(r.msg || '图片上传失败'); });
+  }
+  function notify(msg) { try { global.dispatchEvent(new CustomEvent('lsl-error', { detail: msg })); } catch (e) { /* 旧浏览器 */ } }
+  // 把有变动的内容文档存到服务端；失败时提示并重新拉取，页面回到服务端的状态
+  var saving = Promise.resolve();
+  function saveContents() {
+    var db = LSL.db();
+    var dirty = contentKeys().filter(function (k) { return JSON.stringify(docOf(db, k)) !== SNAP[k]; });
+    if (!dirty.length) return saving;
+    saving = saving.then(function () {
+      return Promise.all(dirty.map(function (k) {
+        var value = JSON.parse(JSON.stringify(docOf(db, k)));
+        if (k === 'rotation') value.forEach(function (r) { var m = r.merchantId && LSL.find('merchants', r.merchantId); r.merchantName = m ? m.name : ''; });
+        SNAP[k] = JSON.stringify(docOf(db, k)); // 同一份改动只提交一次
+        return withUploads(value).then(function (u) {
+          if (!u.ok) return u;
+          return req('PUT', '/contents/' + k, { value: u.value, version: S.contents[k] ? S.contents[k].version : 0 }).then(function (r) {
+            if (r.ok) S.contents[k] = { value: u.value, version: r.data.version };
+            return r;
+          });
+        });
+      })).then(function (rs) {
+        var bad = rs.filter(function (r) { return !r.ok; })[0];
+        if (bad) notify(bad.msg || '保存失败');
+        return refresh();
+      });
+    });
+    return saving;
   }
 
   var running = null, again = false;
@@ -101,12 +189,16 @@
         get('/claims?status=pending&size=100'), get('/claims?size=30'), get('/applications?status=pending&size=100'), get('/members?status=pending&size=100'),
         get('/accounts?kind=store&size=100'), get('/accounts?kind=person&size=100'), get('/districts'), get('/tasks?size=100'),
         sup ? get('/admins') : null, sup ? get('/audit-logs?size=50') : null,
-        get('/rewards'), get('/orders?size=100')
+        get('/rewards'), get('/orders?size=100'),
+        get('/contents'), get('/charity'), get('/courses'), get('/leads'),
+        fetch(String(cfg.api).replace(/\/$/, '') + '/stats').then(function (r) { return r.json(); }, function () { return null; })
       ]).then(function (x) {
         S.pending = items(x[0]); S.recent = items(x[1]); S.apps = items(x[2]); S.binds = items(x[3]);
         S.stores = items(x[4]); S.persons = items(x[5]); S.districts = items(x[6]); S.tasks = items(x[7]);
         S.admins = items(x[8]); S.logs = items(x[9]);
         S.rewards = items(x[10]); S.orders = items(x[11]);
+        if (x[12] && x[12].ok) S.contents = x[12].data;
+        S.charity = items(x[13]); S.courses = items(x[14]); S.leads = items(x[15]); S.stats = x[16] && x[16].ok ? x[16].data : S.stats;
         project(); emit();
       });
     });
@@ -119,7 +211,7 @@
   function id(x) { return encodeURIComponent(x); }
 
   /* ---------- 覆盖 LSL ---------- */
-  var orig = { upsert: LSL.upsert, remove: LSL.remove, log: LSL.log };
+  var orig = { upsert: LSL.upsert, remove: LSL.remove, log: LSL.log, save: LSL.save };
   LSL.API = true;
   LSL.onChange = function (fn) { listeners.push(fn); };
   LSL.admin = function () { return S.admin ? adminOf(S.admin) : null; };
@@ -141,6 +233,8 @@
   };
   // 操作日志由服务端在每个写操作里记录
   LSL.log = function () {};
+  // admin.js 改完内容文档后调用 save()：只提交有变动的文档
+  LSL.save = function () { return saveContents(); };
 
   /* 审核中心 */
   LSL.approveClaim = function (cid, pts) {
@@ -208,17 +302,39 @@
         cond: item.cond || '', valid: item.valid || '', active: item.active !== false };
       return (item.id ? req('PATCH', '/rewards/' + id(item.id), rb) : post('/rewards', rb)).then(function (r) { return after(r); });
     }
+    if (list === 'charity') {
+      if (item.id && item.title === undefined) { // 上下线 / 排序
+        var mb = {};
+        if (item.active !== undefined) mb.active = !!item.active;
+        if (item.order !== undefined) mb.sort = Number(item.order) || 0;
+        return req('PATCH', '/charity/' + id(item.id) + '/meta', mb).then(function (r) { return after(r); });
+      }
+      var cb = { title: item.title, org: item.org || '', summary: item.summary || '', desc: item.desc || '', guide: item.guide || '', target: Number(item.target) || 0,
+        raised: Number(item.raised) || 0, donors: Number(item.donors) || 0, image: item.image || '' };
+      if (!item.id) cb.sort = Number(item.order) || 0;
+      return withUploads(cb).then(function (u) {
+        if (!u.ok) return u;
+        return (item.id ? req('PATCH', '/charity/' + id(item.id), u.value) : post('/charity', u.value)).then(function (r) { return after(r); });
+      });
+    }
+    if (list === 'academy.courses') {
+      var co = { title: item.title, teacher: item.teacher || '', startAt: new Date(item.start).toISOString(), place: item.place || '', points: Number(item.points) || 0, desc: item.desc || '' };
+      return (item.id ? req('PATCH', '/courses/' + id(item.id), co) : post('/courses', co)).then(function (r) { return after(r); });
+    }
     if (list === 'merchants') {
       var b = {};
       ['name', 'category', 'unit', 'contact', 'memberType'].forEach(function (k) { if (item[k] !== undefined) b[k] = String(item[k] || ''); });
       if (item.districts) b.districtId = item.districts[0] || null;
       return req('PATCH', '/accounts/' + id(item.id), b).then(function (r) { return after(r); });
     }
-    return orig.upsert(list, item);
+    var o = orig.upsert(list, item); saveContents(); // 工作人员、Banner、商友等内容列表
+    return o;
   };
   LSL.remove = function (list, rid) {
-    if (list === 'tasks' || list === 'districts' || list === 'merchants' || list === 'rewards') return Promise.resolve(fail('正式版不支持删除，请改为停用 / 下架'));
-    return orig.remove(list, rid);
+    if (list === 'tasks' || list === 'districts' || list === 'merchants' || list === 'rewards' || list === 'charity') return Promise.resolve(fail('正式版不支持删除，请改为停用 / 下架'));
+    if (list === 'academy.courses') return req('DELETE', '/courses/' + id(rid)).then(function (r) { return after(r); });
+    var o = orig.remove(list, rid); saveContents();
+    return o;
   };
 
   /* 后台账号（仅超级管理员） */
@@ -235,6 +351,23 @@
   /* 兑换订单：取消时服务端同一事务退回积分与库存 */
   LSL.setOrderStatus = function (oid, label) { return req('PATCH', '/orders/' + id(oid), { status: ORDER_KEY[label] || label }).then(function (r) { return after(r); }); };
   LSL.cancelOrder = function (oid, reason) { return req('PATCH', '/orders/' + id(oid), { status: 'cancelled', reason: String(reason || '') }).then(function (r) { return after(r); }); };
+  /* 商学院到场发分 */
+  LSL.awardCourse = function (cid, mids) {
+    return post('/courses/' + id(cid) + '/award', { accountIds: mids }).then(function (r) { return after(r, r.ok ? { count: r.data.count, points: r.data.points } : {}); });
+  };
+  /* 入会申请 */
+  LSL.setLeadStatus = function (lid, status) { return req('PATCH', '/leads/' + id(lid), { status: status }).then(function (r) { return after(r, { marked: r.ok ? r.data.marked : [] }); }); };
+  LSL.setLeadNote = function (lid, note) { return req('PATCH', '/leads/' + id(lid), { note: String(note || '') }).then(function (r) { return after(r); }); };
+  LSL.merchantsOfPhone = function (phone) {
+    var l = S.leads.filter(function (x) { return x.phone === phone; })[0];
+    return l ? l.stores.map(function (s) { return { id: s.id, name: s.name, memberType: s.memberType }; }) : [];
+  };
+  /* 首页统计：内容管理里的「当前显示」 */
+  LSL.statValue = function (st) {
+    if (st.mode === 'manual') return st.value;
+    var v = S.stats && S.stats[st.metric];
+    return v == null ? '—' : Number(v).toLocaleString('en-US');
+  };
   LSL.reset = function () {};
 
   project();
