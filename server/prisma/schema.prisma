@@ -1,0 +1,314 @@
+// 麓商联积分系统 · 正式版数据模型（M1：账号、绑定、活动、申报、积分、后台审核）
+// 规则见 docs/正式版技术方案.md 第 3、4 节。积分只能经 src/modules/points 修改。
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ---------- 账号与身份 ---------- */
+
+model User {
+  id          String          @id @default(uuid()) @db.Uuid
+  phone       String          @unique
+  name        String          @default("")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  lastLoginAt DateTime?       @map("last_login_at") @db.Timestamptz
+  members     AccountMember[]
+  claims      Claim[]
+  @@map("users")
+}
+
+enum AccountKind {
+  store
+  person
+}
+
+enum AccountStatus {
+  active
+  disabled
+}
+
+// 门店与个人账号共用一张表（演示版的 merchants），kind 区分
+model Account {
+  id          String              @id @default(uuid()) @db.Uuid
+  kind        AccountKind         @default(store)
+  name        String
+  category    String              @default("")
+  code        String              @unique
+  bindCode    String?             @unique @map("bind_code")
+  districtId  String?             @map("district_id") @db.Uuid
+  district    District?           @relation(fields: [districtId], references: [id])
+  memberType  String              @default("") @map("member_type")
+  contact     String              @default("")
+  phone       String              @default("")
+  unit        String              @default("")
+  status      AccountStatus       @default(active)
+  points      Int                 @default(0) // 可用积分：只经 points 模块修改
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  members     AccountMember[]
+  claims      Claim[]
+  ledger      Ledger[]
+  years       AccountYearSection[]
+  @@index([districtId])
+  @@map("accounts")
+}
+
+enum MemberRole {
+  owner
+  staff
+}
+
+enum MemberStatus {
+  pending
+  active
+  rejected
+  removed
+}
+
+model AccountMember {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  accountId  String       @map("account_id") @db.Uuid
+  user       User         @relation(fields: [userId], references: [id])
+  account    Account      @relation(fields: [accountId], references: [id])
+  role       MemberRole   @default(staff)
+  status     MemberStatus @default(pending)
+  note       String       @default("")
+  photoUrl   String       @default("") @map("photo_url")
+  reviewedBy String?      @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime?    @map("reviewed_at") @db.Timestamptz
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  @@unique([userId, accountId])
+  @@index([accountId, status])
+  @@map("account_members")
+}
+
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+// 入驻申请：通过后建门店，申请人成为店长
+model Application {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String?      @map("user_id") @db.Uuid
+  name       String
+  category   String       @default("")
+  contact    String
+  phone      String
+  unit       String       @default("")
+  districtId String?      @map("district_id") @db.Uuid
+  status     ReviewStatus @default(pending)
+  accountId  String?      @map("account_id") @db.Uuid
+  reviewedBy String?      @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime?    @map("reviewed_at") @db.Timestamptz
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  @@index([status])
+  @@map("applications")
+}
+
+enum AdminRole {
+  super
+  operator
+}
+
+model Admin {
+  id           String        @id @default(uuid()) @db.Uuid
+  username     String        @unique
+  name         String        @default("")
+  phone        String        @default("")
+  role         AdminRole     @default(operator)
+  passwordHash String        @map("password_hash")
+  status       AccountStatus @default(active)
+  mustChange   Boolean       @default(false) @map("must_change")
+  failedCount  Int           @default(0) @map("failed_count")
+  lockedUntil  DateTime?     @map("locked_until") @db.Timestamptz
+  lastLoginAt  DateTime?     @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  @@map("admins")
+}
+
+/* ---------- 商圈与活动 ---------- */
+
+model District {
+  id       String         @id @default(uuid()) @db.Uuid
+  name     String         @unique
+  sort     Int            @default(0)
+  active   Boolean        @default(true)
+  accounts Account[]
+  tasks    TaskDistrict[]
+  @@map("districts")
+}
+
+enum Section {
+  donation  // 公益捐赠值
+  synergy   // 商圈共生值
+  community // 社区参与值
+}
+
+enum Audience {
+  all
+  merchant
+  person
+}
+
+model Task {
+  id         String         @id @default(uuid()) @db.Uuid
+  title      String
+  cat        String // 公益活动 / 商圈共创 / 点评/体验任务，决定 section
+  section    Section
+  audience   Audience       @default(all)
+  form       String         @default("")
+  points     Int
+  pointsText String         @default("") @map("points_text")
+  verify     String         @default("")
+  desc       String         @default("")
+  signup     String         @default("")
+  join       String         @default("")
+  finish     String         @default("")
+  startAt    DateTime?      @map("start_at") @db.Timestamptz
+  endAt      DateTime?      @map("end_at") @db.Timestamptz
+  active     Boolean        @default(true)
+  sort       Int            @default(0)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  districts  TaskDistrict[] // 为空 = 全域活动
+  claims     Claim[]
+  @@map("tasks")
+}
+
+model TaskDistrict {
+  taskId     String   @map("task_id") @db.Uuid
+  districtId String   @map("district_id") @db.Uuid
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  district   District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  @@id([taskId, districtId])
+  @@map("task_districts")
+}
+
+/* ---------- 积分核心 ---------- */
+
+enum ClaimStatus {
+  pending
+  approved
+  rejected
+  revoked
+}
+
+model Claim {
+  id         String      @id @default(uuid()) @db.Uuid
+  accountId  String      @map("account_id") @db.Uuid
+  userId     String?     @map("user_id") @db.Uuid
+  account    Account     @relation(fields: [accountId], references: [id])
+  user       User?       @relation(fields: [userId], references: [id])
+  kind       String      @default("task") // task / charity（M3）
+  taskId     String?     @map("task_id") @db.Uuid
+  task       Task?       @relation(fields: [taskId], references: [id])
+  projectId  String?     @map("project_id") @db.Uuid
+  section    Section
+  title      String
+  points     Int // 申报时为建议分值，通过后为实际发放分值
+  amount     Int?        // 捐赠金额（分），M3
+  note       String      @default("")
+  imageUrls  String[]    @default([]) @map("image_urls")
+  status     ClaimStatus @default(pending)
+  reason     String      @default("")
+  reviewedBy String?     @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime?   @map("reviewed_at") @db.Timestamptz
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  @@index([status, createdAt])
+  @@index([accountId, createdAt])
+  @@map("claims")
+}
+
+enum LedgerType {
+  earn
+  spend
+  revoke
+  adjust
+}
+
+// 积分流水：只追加，不更新、不删除
+model Ledger {
+  id         String     @id @default(uuid()) @db.Uuid
+  accountId  String     @map("account_id") @db.Uuid
+  account    Account    @relation(fields: [accountId], references: [id])
+  year       Int
+  type       LedgerType
+  section    Section?
+  points     Int // 有正负
+  title      String
+  refType    String     @default("") @map("ref_type")
+  refId      String?    @map("ref_id") @db.Uuid
+  operatorId String?    @map("operator_id") @db.Uuid
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  @@index([accountId, createdAt])
+  @@map("ledger")
+}
+
+// 年度贡献值分项：年度贡献值 = 三项之和，跨年自然清零
+model AccountYearSection {
+  accountId     String  @map("account_id") @db.Uuid
+  account       Account @relation(fields: [accountId], references: [id])
+  year          Int
+  donation      Int     @default(0)
+  synergy       Int     @default(0)
+  community     Int     @default(0)
+  donationCarry Int     @default(0) @map("donation_carry") // 不足 100 元的捐赠余额（分），M3
+  @@id([accountId, year])
+  @@map("account_year_sections")
+}
+
+/* ---------- 系统 ---------- */
+
+model SmsCode {
+  id        String   @id @default(uuid()) @db.Uuid
+  phone     String
+  codeHash  String   @map("code_hash")
+  purpose   String   @default("login")
+  attempts  Int      @default(0)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  ip        String   @default("")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  @@index([phone, createdAt])
+  @@map("sms_codes")
+}
+
+// 固定窗口计数：key 如 sms:phone:138...、sms:ip:1.2.3.4
+model RateLimit {
+  key         String   @id
+  windowStart DateTime @map("window_start") @db.Timestamptz
+  count       Int      @default(0)
+  @@map("rate_limits")
+}
+
+// 每个签发的 token 一行，用于登出、强制下线、改密后失效
+model Session {
+  jti       String    @id @db.Uuid
+  subject   String    @db.Uuid // user_id 或 admin_id
+  aud       String // app / admin
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  @@index([subject, aud])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  adminId    String?  @map("admin_id") @db.Uuid
+  action     String
+  targetType String   @default("") @map("target_type")
+  targetId   String?  @map("target_id")
+  detail     Json     @default("{}")
+  ip         String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  @@index([createdAt])
+  @@map("audit_logs")
+}

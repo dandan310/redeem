@@ -37,6 +37,15 @@ python3 -m http.server 8000
 - **`fx.js` → `window.LSLFX`**：粒子汇聚成字、滚动进场（`.rv`）、彩纸礼花。元素加 `data-fx` + `data-fx-key`，同一 key 只播放一次（数值变化时换 key 才会重播）。尊重 `prefers-reduced-motion`。
 - **视觉风格**：只保留「晶格」一套。`index.html` 固定 `<html data-theme="delaunay">`；`styles.css` 是基础结构与默认变量（含后台样式），`themes.css` 用 `[data-theme="delaunay"]` 覆盖变量并放置商户端的新组件样式。粒子颜色在 `app.js` 的 `TH` 中。
 
+## 正式版服务端（`server/`）
+
+Node.js + TypeScript + Fastify + Prisma 7（`@prisma/adapter-pg`）+ PostgreSQL，开发命令与接口列表见 `server/README.md`。本地数据库用 Docker（`lsl-pg`，端口 54329），`pnpm test` 会重建独立的 `lsl_test` 库并跑全部测试。
+
+- 源码导入写 `.ts` 后缀（`allowImportingTsExtensions`，用 tsx 运行，不编译产物）；Prisma 客户端生成在 `src/generated/prisma`（不入库，改 schema 后 `pnpm db:generate`）。
+- 积分只能经 `src/modules/points/service.ts` 的 `grant` / `revokeGrant` 修改，与演示版的不变式相同；年度分项按北京时间自然年存在 `account_year_sections`。
+- 业务常量（板块、分类→板块、参与对象、等级）在 `src/lib/rules.ts`，与 `store.js` 顶部常量保持一致。
+- 后台写操作在同一事务里调用 `audit()`；审核类操作用带状态条件的 `updateMany` 防止重复处理。
+
 ## 注意
 
 这是演示版：验证码固定 `1234`、密码在前端用同步 SHA-256 校验、会话存在浏览器本地。不要把这些当作可上线的实现；README 末尾列出了正式版需要迁到服务端的部分。
