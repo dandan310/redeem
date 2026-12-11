@@ -15,6 +15,8 @@ const schema = z
     CORS_ORIGIN: z.string().default(''),
     // 反向代理（Nginx / SLB）后面运行时打开，才能取到真实客户端 IP
     TRUST_PROXY: z.coerce.boolean().default(false),
+    // 本地联调：由本服务直接提供商户端页面（仓库根目录），并让 /config.js 打开接口模式；生产环境由 Nginx 提供静态文件
+    WEB_ROOT: z.string().default(''),
   })
   .refine((e) => !(e.NODE_ENV === 'production' && e.SMS_MODE === 'dev'), { message: '生产环境不能使用 SMS_MODE=dev' })
   .refine((e) => e.JWT_APP_SECRET !== e.JWT_ADMIN_SECRET, { message: '商户端与后台的 JWT 密钥必须不同' });

@@ -1,5 +1,7 @@
 import cors from '@fastify/cors';
-import Fastify, { type FastifyError } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import path from 'node:path';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { prisma } from './db.ts';
 import { env } from './env.ts';
 import { AppError } from './lib/errors.ts';
@@ -39,5 +41,20 @@ export async function buildApp() {
   await app.register(adminAuthRoutes);
   await app.register(adminReviewRoutes);
   await app.register(adminManageRoutes);
+  if (env.WEB_ROOT) await serveWeb(app, path.resolve(env.WEB_ROOT));
   return app;
+}
+
+// 只放行前端页面需要的文件（根目录的 html / js / css 与 assets/），仓库里的 server/、docs/ 等一律 404
+const WEB_FILE = /^\/(?:|index\.html|admin\.html|[\w-]+\.(?:js|css)|assets\/[\w./-]+)$/;
+
+export async function serveWeb(app: FastifyInstance, root: string) {
+  app.get('/config.js', async (_req, reply) => reply.type('application/javascript; charset=utf-8').header('Cache-Control', 'no-cache').send("window.LSL_CONFIG = { api: '/api' };\n"));
+  await app.register(fastifyStatic, {
+    root,
+    index: 'index.html',
+    allowedPath: (p) => WEB_FILE.test(p) && !p.includes('..'),
+    cacheControl: false,
+    setHeaders: (res) => res.header('Cache-Control', 'no-cache'),
+  });
 }

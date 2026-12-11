@@ -1,0 +1,213 @@
+/* 麓商联 · 正式版接口层（M1：登录、门店 / 个人账号、活动、申报、积分）
+ * config.js 的 LSL_CONFIG.api 有值时启用，在 store.js 之后加载，替换 window.LSL 中对应的方法；
+ * Banner、权益、公益、商学院、内容等在 M2 / M3 接口完成前仍用 store.js 的本地演示数据（不持久化）。
+ *
+ * 读取保持同步：服务端数据拉回后写进 LSL.db() 的对应集合（users / merchants / members / tasks / claims / ledger / districts），
+ * 页面照旧同步读取；写操作返回 Promise<{ ok, msg }>（不会 reject），完成后重新拉取并通过 onChange('remote') 通知页面重绘。
+ * 积分、年度分项、等级以服务端返回为准，前端不计算。
+ */
+(function (global) {
+  'use strict';
+  var cfg = global.LSL_CONFIG || {}, LSL = global.LSL;
+  if (!cfg.api || !LSL) return;
+
+  var BASE = String(cfg.api).replace(/\/$/, '');
+  var TOKEN_KEY = 'lsl-api-token', CUR_KEY = 'lsl-current-merchant';
+  var EMPTY = { donation: 0, synergy: 0, community: 0 };
+  var SOON = { ok: false, msg: '该功能正式版即将开放' };
+  // 服务端数据快照
+  var S = { user: null, accounts: [], pendingBinds: [], pendingApps: [], stores: [], districts: [], tasks: [], claims: [], ledger: [], members: [], forAccount: '' };
+  var listeners = [];
+
+  function ls(key, val) {
+    try { if (val === undefined) return localStorage.getItem(key); if (val === null) localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) { return null; }
+  }
+  function ts(x) { return x ? Date.parse(x) : 0; }
+  function emit() { listeners.forEach(function (fn) { fn('remote'); }); }
+  function fail(msg) { return { ok: false, msg: msg }; }
+
+  /* ---------- 请求 ---------- */
+  // 统一返回 { ok, data } 或 { ok: false, code, msg }；401 视为登录失效
+  function req(method, path, body, opt) {
+    opt = opt || {};
+    var headers = {}, token = ls(TOKEN_KEY), acct = opt.account === undefined ? curId() : opt.account;
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (token && acct) headers['X-Account-Id'] = acct;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(BASE + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) })
+      .then(function (res) {
+        return res.json().catch(function () { return { ok: false, msg: '服务器开小差了，请稍后再试' }; }).then(function (j) {
+          if (res.status === 401 && token) { ls(TOKEN_KEY, null); S.user = null; project(); emit(); }
+          return j;
+        });
+      }, function () { return fail('网络异常，请检查网络后重试'); });
+  }
+  function get(path, opt) { return req('GET', path, undefined, opt); }
+  function data(r, def) { return r && r.ok ? r.data : def; }
+
+  /* ---------- 同步：服务端 → 本地集合 ---------- */
+  function curId() {
+    var id = ls(CUR_KEY);
+    if (S.accounts.some(function (a) { return a.id === id; })) return id;
+    return S.accounts[0] ? S.accounts[0].id : '';
+  }
+  function merchantOf(a) {
+    return { id: a.id, kind: a.kind === 'person' ? 'person' : 'store', name: a.name, category: a.category || '', unit: a.unit || '', code: a.code || '', bindCode: a.bindCode || '',
+      districts: a.district ? [a.district.id] : [], memberType: a.memberType || '', status: 'active', points: a.points || 0, sections: a.sections || EMPTY, level: a.level, year: a.year, createdAt: 0 };
+  }
+  function project() {
+    var db = LSL.db(), u = S.user, cur = curId(), byId = {}, merchants = [];
+    function put(m) { if (byId[m.id]) { var i = merchants.indexOf(byId[m.id]); merchants[i] = m; } else merchants.push(m); byId[m.id] = m; }
+    db.districts = S.districts.map(function (d, i) { return { id: d.id, name: d.name, desc: '', order: i + 1, active: true }; });
+    S.stores.forEach(function (s) { put(merchantOf(s)); });
+    if (u) {
+      S.accounts.forEach(function (a) { put(merchantOf(a)); });
+      S.pendingBinds.forEach(function (p) { if (!byId[p.accountId]) put(merchantOf({ id: p.accountId, kind: 'store', name: p.accountName })); });
+    }
+    db.merchants = merchants;
+    db.users = u ? [{ id: u.id, phone: u.phone, name: u.name || '' }] : [];
+    var members = [];
+    if (u) {
+      S.accounts.forEach(function (a) {
+        if (a.id === S.forAccount && S.members.length) return; // 当前门店用服务端的完整成员列表
+        members.push({ id: 'me-' + a.id, userId: u.id, merchantId: a.id, role: a.role, status: 'active', createdAt: 0 });
+      });
+      S.pendingBinds.forEach(function (p) { members.push({ id: p.id, userId: u.id, merchantId: p.accountId, role: 'staff', status: 'pending', createdAt: ts(p.createdAt) }); });
+      S.members.forEach(function (m) {
+        var uid = m.me ? u.id : 'mu-' + m.id;
+        if (!m.me) db.users.push({ id: uid, phone: m.phone, name: m.name || '' });
+        members.push({ id: m.me ? 'me-' + S.forAccount : m.id, userId: uid, merchantId: S.forAccount, role: m.role, status: 'active', createdAt: ts(m.createdAt) });
+      });
+    }
+    db.members = members;
+    db.sessions = [];
+    db.applications = u ? S.pendingApps.map(function (a) { return { id: a.id, name: a.name, userId: u.id, status: 'pending', createdAt: ts(a.createdAt) }; }) : [];
+    db.tasks = S.tasks.map(function (t) {
+      return { id: t.id, title: t.title, cat: t.cat, section: t.section, audience: t.audience, form: t.form, points: t.points, pointsText: t.pointsText, verify: t.verify,
+        desc: t.desc, signup: t.signup, join: t.join, finish: t.finish, districts: (t.districts || []).map(function (d) { return d.id; }), active: true, createdAt: 0 };
+    });
+    var fa = S.forAccount;
+    db.claims = S.claims.map(function (c) {
+      return { id: c.id, merchantId: fa, userId: '', taskId: c.taskId, section: c.section, title: c.title, points: c.points, note: c.note, image: (c.imageUrls || [])[0] || '',
+        status: c.status, reason: c.reason || '', createdAt: ts(c.createdAt), reviewedAt: ts(c.reviewedAt) };
+    });
+    db.ledger = S.ledger.map(function (l) { return { id: l.id, merchantId: fa, type: l.type, section: l.section || '', points: l.points, title: l.title, createdAt: ts(l.createdAt) }; });
+    db.orders = []; // 兑换在 M2 接入
+  }
+
+  // 拉取当前身份下的全部数据；同一时间只跑一次，期间再次调用会排队到下一轮
+  var running = null, again = false;
+  function refresh() {
+    if (running) { again = true; return running; }
+    running = load().then(function () { running = null; if (again) { again = false; return refresh(); } });
+    return running;
+  }
+  function load() {
+    var token = ls(TOKEN_KEY);
+    var me = token ? get('/me', { account: '' }) : Promise.resolve(null);
+    return me.then(function (r) {
+      if (r && r.ok) { S.user = r.data.user; S.accounts = r.data.accounts; S.pendingBinds = r.data.pendingBinds; S.pendingApps = r.data.pendingApplications; }
+      else { S.user = null; S.accounts = []; S.pendingBinds = []; S.pendingApps = []; }
+      var cur = S.user ? curId() : '';
+      if (cur) ls(CUR_KEY, cur);
+      var acct = S.accounts.filter(function (a) { return a.id === cur; })[0];
+      return Promise.all([
+        get('/districts', { account: '' }),
+        get('/tasks', { account: cur }),
+        S.user ? get('/stores', { account: '' }) : null,
+        cur ? get('/claims/mine?size=100', { account: cur }) : null,
+        cur ? get('/ledger?size=100', { account: cur }) : null,
+        acct && acct.kind === 'store' ? get('/members', { account: cur }) : null
+      ]).then(function (x) {
+        S.districts = data(x[0], S.districts);
+        S.tasks = data(x[1], S.tasks);
+        S.stores = data(x[2], []);
+        S.claims = (data(x[3], {}).items) || [];
+        S.ledger = (data(x[4], {}).items) || [];
+        S.members = (data(x[5], {}).members) || [];
+        S.forAccount = cur;
+        project(); emit();
+      });
+    });
+  }
+  // 写操作成功后重新拉取，再把结果交给页面
+  function after(r, extra) {
+    if (!r.ok) return Promise.resolve(fail(r.msg || '操作失败'));
+    return refresh().then(function () { var o = { ok: true, data: r.data }; for (var k in extra) o[k] = extra[k]; return o; });
+  }
+
+  /* ---------- 覆盖 LSL ---------- */
+  var orig = { onChange: LSL.onChange, statValue: LSL.statValue };
+  LSL.API = true;
+  LSL.onChange = function (fn) { listeners.push(fn); };
+  LSL.me = function () { return S.user ? LSL.db().users[0] : null; };
+
+  LSL.sendCode = function (phone) {
+    if (!LSL.validPhone(phone)) return Promise.resolve(fail('请输入正确的手机号'));
+    return req('POST', '/auth/sms', { phone: phone }, { account: '' }).then(function (r) {
+      return r.ok ? { ok: true, wait: 60, devCode: r.data.devCode } : fail(r.msg);
+    });
+  };
+  LSL.login = function (phone, code) {
+    if (!LSL.validPhone(phone)) return Promise.resolve(fail('请输入正确的手机号'));
+    return req('POST', '/auth/login', { phone: phone, code: code }, { account: '' }).then(function (r) {
+      if (!r.ok) return fail(r.msg);
+      ls(TOKEN_KEY, r.data.token);
+      var isNew = !r.data.user.name && !r.data.accounts.length && !r.data.pendingBinds.length;
+      return refresh().then(function () { return { ok: true, user: LSL.me(), isNew: isNew }; });
+    });
+  };
+  LSL.logout = function () {
+    if (ls(TOKEN_KEY)) req('POST', '/auth/logout', undefined, { account: '' });
+    ls(TOKEN_KEY, null); ls(CUR_KEY, null);
+    S.user = null; S.accounts = []; S.claims = []; S.ledger = []; S.members = []; S.stores = [];
+    project(); refresh();
+  };
+  LSL.switchMerchant = function (mid) { ls(CUR_KEY, mid); S.claims = []; S.ledger = []; S.members = []; S.forAccount = mid; project(); refresh(); };
+  LSL.setUserName = function (userId, name) {
+    return req('PATCH', '/me', { name: name }, { account: '' }).then(function (r) { return after(r); });
+  };
+  LSL.createPersonal = function () {
+    var existed = S.accounts.filter(function (a) { return a.kind === 'person'; }).length > 0;
+    return req('POST', '/accounts/personal', {}, { account: '' }).then(function (r) {
+      if (r.ok) ls(CUR_KEY, r.data.id);
+      return after(r, { existed: existed });
+    });
+  };
+  LSL.bindByCode = function (userId, mid, code) {
+    return req('POST', '/bind/code', { code: String(code || '').trim(), accountId: mid || undefined }, { account: '' }).then(function (r) {
+      if (r.ok) ls(CUR_KEY, r.data.id);
+      return after(r);
+    });
+  };
+  // 门头照 / 工作照要先直传 OSS（M4 接入）才能提交，暂不上传图片
+  LSL.requestBind = function (userId, mid, note) {
+    return req('POST', '/bind/request', { accountId: mid, note: String(note || '') }, { account: '' }).then(function (r) { return after(r); });
+  };
+  LSL.apply = function (d) {
+    var body = { name: String(d.name || '').trim(), category: String(d.category || ''), contact: String(d.contact || '').trim(), phone: d.phone, unit: String(d.unit || '').trim() };
+    if (d.districts && d.districts[0]) body.districtId = d.districts[0];
+    return req('POST', '/applications', body, { account: '' }).then(function (r) { return after(r); });
+  };
+  LSL.submitClaim = function (d) {
+    return req('POST', '/claims', { taskId: d.taskId, note: String(d.note || '') }, { account: d.merchantId }).then(function (r) { return after(r, { claim: r.data }); });
+  };
+  LSL.removeMember = function (id) {
+    return req('DELETE', '/members/' + encodeURIComponent(id)).then(function (r) { return after(r); });
+  };
+  // 以下在 M2 / M3 接入
+  LSL.submitCharity = function () { return Promise.resolve(SOON); };
+  LSL.redeem = function () { return Promise.resolve(SOON); };
+  LSL.submitLead = function () { return Promise.resolve(SOON); };
+  // 首页统计：依赖全量数据的口径要等服务端统计接口（M4），先显示占位
+  LSL.statValue = function (st) {
+    if (st.mode !== 'manual' && { merchants: 1, points: 1, members: 1 }[st.metric]) return '—';
+    return orig.statValue(st);
+  };
+
+  // 回到前台时刷新（后台审核结果、积分变化）
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') refresh(); });
+
+  project();
+  LSL.ready = refresh();
+})(window);

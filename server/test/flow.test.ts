@@ -102,7 +102,10 @@ describe('账号与权限', () => {
     expect(bindCode).toBeTruthy();
 
     const staff = await api.login('13800000012');
-    const b = await api.post('/api/bind/code', { token: staff.token, body: { code: bindCode.toLowerCase() } });
+    const other = await newStore(admin, '13800000013');
+    const wrong = await api.post('/api/bind/code', { token: staff.token, body: { code: bindCode, accountId: other.accountId } });
+    expect(wrong.body.code).toBe('BIND_CODE_INVALID');
+    const b = await api.post('/api/bind/code', { token: staff.token, body: { code: bindCode.toLowerCase(), accountId } });
     expect(b.body.data).toMatchObject({ id: accountId, role: 'staff' });
     expect(b.body.data.bindCode).toBeUndefined();
     expect((await api.post('/api/bind/code', { token: staff.token, body: { code: bindCode } })).status).toBe(409);
@@ -110,6 +113,14 @@ describe('账号与权限', () => {
     expect(m.bindCode).toBeUndefined();
     expect(m.members.map((x: any) => x.role)).toEqual(['owner', 'staff']);
     expect(m.members[0].phone).toBe('138****0011');
+    expect(m.members.map((x: any) => x.me)).toEqual([false, true]);
+
+    // 店员不能移除别人；店长移除店员后，店员立即失去门店权限
+    const staffId = m.members[1].id;
+    expect((await api.del(`/api/members/${m.members[0].id}`, { token: staff.token, account: accountId })).status).toBe(403);
+    expect((await api.del(`/api/members/${staffId}`, { token, account: accountId })).status).toBe(200);
+    expect((await api.del(`/api/members/${staffId}`, { token, account: accountId })).status).toBe(404);
+    expect((await api.get('/api/ledger', { token: staff.token, account: accountId })).status).toBe(403);
   });
 
   it('不能用别人的账号操作', async () => {

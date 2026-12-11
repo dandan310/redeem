@@ -16,6 +16,8 @@
   var SESSION_DAYS = 30;                    // 30 天免登录，每次打开自动续期
   var ADMIN_HOURS = 12;
   var DEMO_CODE = '1234';                   // 演示环境固定验证码
+  // 正式版接口模式（config.js 配了 api）：本地只保留尚未接入接口的内容（Banner、权益、公益等），不写 localStorage
+  var PERSIST = !(global.LSL_CONFIG && global.LSL_CONFIG.api);
 
   /* ---------- 三大板块与积分规则（第一年试行方案） ---------- */
   // 三大板块（名称固定）；各板块的说明、规则、上限、核验方式存在 db.content.rules，后台「内容管理 → 积分规则」可改
@@ -421,16 +423,17 @@
   }
   function load() {
     if (cache) return cache;
+    if (!PERSIST) return (cache = seed());
     try { var raw = localStorage.getItem(DB_KEY); if (raw) { cache = JSON.parse(raw); migrate(cache); return cache; } } catch (e) { /* ignore */ }
     cache = seed(); save(true); return cache;
   }
   function save(silent) {
-    try { localStorage.setItem(DB_KEY, JSON.stringify(cache)); } catch (e) { console.warn('保存失败（可能是图片过大）', e); return false; }
+    if (PERSIST) try { localStorage.setItem(DB_KEY, JSON.stringify(cache)); } catch (e) { console.warn('保存失败（可能是图片过大）', e); return false; }
     if (!silent) listeners.forEach(function (fn) { fn('local'); });
     return true;
   }
   global.addEventListener && global.addEventListener('storage', function (e) {
-    if (e.key === DB_KEY) { cache = null; listeners.forEach(function (fn) { fn('remote'); }); }
+    if (PERSIST && e.key === DB_KEY) { cache = null; listeners.forEach(function (fn) { fn('remote'); }); }
   });
   function ls(key, val) {
     try { if (val === undefined) return localStorage.getItem(key); if (val === null) localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) { return null; }

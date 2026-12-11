@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../../db.ts';
 import type { User } from '../../generated/prisma/client.ts';
 import { requireAccount, requireUser } from '../../lib/auth.ts';
-import { badRequest, conflict, notFound } from '../../lib/errors.ts';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { ok, parse, phoneSchema, uuidSchema } from '../../lib/http.ts';
 import { accountView, uniqueCode } from '../accounts.ts';
 
@@ -55,9 +55,10 @@ export default async function meRoutes(app: FastifyInstance) {
   // 用店长给的绑定码立即绑定：门店还没有店长时成为店长，否则为店员
   app.post('/api/bind/code', async (req) => {
     const { user } = await requireUser(req);
-    const { code } = parse(z.object({ code: z.string().trim().toUpperCase().min(4, '请输入绑定码') }), req.body);
+    // accountId 选填：在绑定页先选了门店时传入，绑定码必须属于这家门店
+    const { code, accountId } = parse(z.object({ code: z.string().trim().toUpperCase().min(4, '请输入绑定码'), accountId: uuidSchema.optional() }), req.body);
     const account = await prisma.account.findUnique({ where: { bindCode: code }, include: { district: true } });
-    if (!account || account.kind !== 'store' || account.status !== 'active') throw notFound('绑定码无效，请向店长确认', 'BIND_CODE_INVALID');
+    if (!account || account.kind !== 'store' || account.status !== 'active' || (accountId && account.id !== accountId)) throw notFound('绑定码无效，请向店长确认', 'BIND_CODE_INVALID');
     const role = await prisma.$transaction(async (tx) => {
       await lockKey(tx, 'store:' + account.id);
       const ex = await tx.accountMember.findUnique({ where: { userId_accountId: { userId: user.id, accountId: account.id } } });
@@ -118,18 +119,28 @@ export default async function meRoutes(app: FastifyInstance) {
       where: { kind: 'store', status: 'active', ...(q.q ? { name: { contains: q.q, mode: 'insensitive' } } : {}), ...(q.districtId ? { districtId: q.districtId } : {}) },
       include: { district: true },
       orderBy: { name: 'asc' },
-      take: 30,
+      take: q.q ? 30 : 300,
     });
-    return ok(list.map((a) => ({ id: a.id, name: a.name, category: a.category, district: a.district ? { id: a.district.id, name: a.district.name } : null })));
+    return ok(list.map((a) => ({ id: a.id, name: a.name, category: a.category, code: a.code, unit: a.unit, district: a.district ? { id: a.district.id, name: a.district.name } : null })));
   });
 
   // 门店成员：店长可见绑定码
   app.get('/api/members', async (req) => {
-    const { account, member } = await requireAccount(req);
+    const { user, account, member } = await requireAccount(req);
     const list = await prisma.accountMember.findMany({ where: { accountId: account.id, status: 'active' }, include: { user: true }, orderBy: [{ role: 'asc' }, { createdAt: 'asc' }] });
     return ok({
       bindCode: member.role === 'owner' && account.kind === 'store' ? account.bindCode : undefined,
-      members: list.map((m) => ({ id: m.id, role: m.role, name: m.user.name, phone: m.user.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'), createdAt: m.createdAt })),
+      members: list.map((m) => ({ id: m.id, role: m.role, name: m.user.name, phone: m.user.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'), me: m.userId === user.id, createdAt: m.createdAt })),
     });
+  });
+
+  // 店长移除本店店员：立即失去该门店权限（已登录的会话下一次请求即被拒绝）
+  app.delete('/api/members/:id', async (req) => {
+    const { account, member } = await requireAccount(req);
+    const { id } = parse(z.object({ id: uuidSchema }), req.params);
+    if (member.role !== 'owner' || account.kind !== 'store') throw forbidden('只有店长可以移除成员');
+    const n = await prisma.accountMember.updateMany({ where: { id, accountId: account.id, role: 'staff', status: 'active' }, data: { status: 'removed' } });
+    if (!n.count) throw notFound('成员不存在或已移除');
+    return ok(null);
   });
 }

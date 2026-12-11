@@ -46,6 +46,13 @@ Node.js + TypeScript + Fastify + Prisma 7（`@prisma/adapter-pg`）+ PostgreSQL�
 - 业务常量（板块、分类→板块、参与对象、等级）在 `src/lib/rules.ts`，与 `store.js` 顶部常量保持一致。
 - 后台写操作在同一事务里调用 `audit()`；审核类操作用带状态条件的 `updateMany` 防止重复处理。
 
+### 商户端接入（`config.js` + `api.js`）
+
+- `index.html` 加载顺序：`config.js` → `store.js` → `api.js` → `fx.js` → `app.js`。`config.js` 的 `LSL_CONFIG.api` 为空是演示版；有值时 `store.js` 不读写 localStorage（每次用种子数据），`api.js` 覆盖 `window.LSL` 中登录、账号、绑定、入驻、活动、申报、积分、成员相关方法。
+- `api.js` 把服务端数据写进 `LSL.db()` 的 `users / merchants / members / tasks / claims / ledger / districts`，页面读取仍是同步的；写方法返回 `Promise<{ ok, msg }>`（不 reject），完成后重新拉取并 `onChange('remote')`。`LSL.API` 为真表示接口模式，`LSL.ready` 为首轮拉取。
+- `app.js` 调业务写方法一律用 `when(r, fn, btn)`，同时兼容演示版的同步返回。新增写操作时同样处理。
+- 尚未有接口的功能（公益捐赠、兑换、入会申请）在接口模式返回「即将开放」；凭证图片上传在 OSS 直传接入前隐藏；Banner、权益、公益、商学院、内容仍是本地种子数据。运营后台（`admin.html`）尚未接入。
+
 ## 注意
 
 这是演示版：验证码固定 `1234`、密码在前端用同步 SHA-256 校验、会话存在浏览器本地。不要把这些当作可上线的实现；README 末尾列出了正式版需要迁到服务端的部分。

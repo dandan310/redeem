@@ -27,6 +27,12 @@
   function maskPhone(p) { return String(p || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'); }
   function no(i) { return pad(i + 1); }
   var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  // 业务方法在演示版同步返回 { ok, msg }，正式版（api.js）返回 Promise；统一用 when 处理，提交期间按钮置灰防重复
+  function when(r, fn, btn) {
+    if (!r || typeof r.then !== 'function') return fn(r || { ok: true });
+    if (btn) btn.disabled = true;
+    r.then(function (x) { if (btn) btn.disabled = false; fn(x || { ok: true }); });
+  }
   function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $screen.appendChild(t); setTimeout(function () { t.remove(); }, 1900); }
   // 身份：个人账号（非麓之山湖商户）；按身份过滤活动 / 权益（游客全部可见）
   function isP(c) { return !!(c && c.merchant && LSL.isPerson(c.merchant)); }
@@ -556,10 +562,10 @@
     h += '<div class="card bind-item on rv" style="margin-bottom:18px"><span><b>' + esc(pm.name) + '</b><small>' + esc(pm.category) + ' · ' + esc(pm.unit || pm.code) + '</small></span><button class="mono" data-pick="">重选</button></div>';
     h += '<div class="seg"><button data-bind-mode="code" class="' + (state.bindMode === 'code' ? 'on' : '') + '">绑定码 · 立即生效</button><button data-bind-mode="review" class="' + (state.bindMode === 'review' ? 'on' : '') + '">提交审核</button></div>';
     if (state.bindMode === 'code') {
-      h += '<form id="codeBind"><label class="field"><span>门店绑定码</span><input name="code" inputmode="numeric" maxlength="6" placeholder="4 位数字" required /><div class="hint">向店长索取（我的 → 门店成员），或扫门店专属二维码自动填入。演示：' + esc(pm.name) + ' 的绑定码是 ' + esc(pm.bindCode) + '</div></label><button class="btn block" type="submit">立即绑定</button></form>';
+      h += '<form id="codeBind"><label class="field"><span>门店绑定码</span><input name="code"' + (LSL.API ? ' autocapitalize="characters" maxlength="8" placeholder="6 位字母数字"' : ' inputmode="numeric" maxlength="6" placeholder="4 位数字"') + ' required /><div class="hint">向店长索取（我的 → 门店成员），或扫门店专属二维码自动填入。' + (LSL.API ? '' : '演示：' + esc(pm.name) + ' 的绑定码是 ' + esc(pm.bindCode)) + '</div></label><button class="btn block" type="submit">立即绑定</button></form>';
     } else {
       h += '<form id="reviewBind"><label class="field"><span>你的称呼</span><input name="name" value="' + esc(u.name) + '" placeholder="如：小王（店员）" /></label><label class="field"><span>补充说明</span><textarea name="note" placeholder="如：新入职店员，负责周末班"></textarea></label>' +
-        '<label class="field"><span>门头照 / 工作照（选填）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label><button class="btn block" type="submit">提交审核</button></form>';
+        (LSL.API ? '' : '<label class="field"><span>门头照 / 工作照（选填）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label>') + '<button class="btn block" type="submit">提交审核</button></form>';
     }
     return h;
   }
@@ -647,7 +653,7 @@
   }
 
   function openLogin(after) {
-    var body = '<div class="demo-tip">演示环境：验证码统一为 ' + LSL.DEMO_CODE + '。试试 13800000001（湖畔手冲咖啡 · 店长），或任意新号码体验注册。</div>' +
+    var body = (LSL.API ? '' : '<div class="demo-tip">演示环境：验证码统一为 ' + LSL.DEMO_CODE + '。试试 13800000001（湖畔手冲咖啡 · 店长），或任意新号码体验注册。</div>') +
       '<form id="loginForm"><label class="field"><span>手机号</span><input name="phone" inputmode="tel" maxlength="11" placeholder="请输入手机号" required /></label>' +
       '<label class="field"><span>验证码</span><div class="code-row"><input name="code" inputmode="numeric" maxlength="6" placeholder="短信验证码" required /><button class="btn sm green" type="button" id="sendCode">获取验证码</button></div></label>' +
       '<label class="check"><input type="checkbox" name="agree" required /> 我已阅读并同意《用户协议》和《隐私政策》</label>' +
@@ -659,23 +665,27 @@
         timer = setInterval(function () { s--; if (s <= 0) { clearInterval(timer); btn.disabled = false; btn.textContent = '重新获取'; } else btn.textContent = s + 's'; }, 1000);
       }
       btn.addEventListener('click', function () {
-        var r = LSL.sendCode(el.querySelector('[name=phone]').value.trim());
-        if (!r.ok) { toast(r.msg); if (r.wait) countdown(r.wait); return; }
-        toast('验证码已发送（演示：' + LSL.DEMO_CODE + '）'); countdown(r.wait);
-        el.querySelector('[name=code]').focus();
+        when(LSL.sendCode(el.querySelector('[name=phone]').value.trim()), function (r) {
+          if (!r.ok) { toast(r.msg); if (r.wait) countdown(r.wait); return; }
+          var code = el.querySelector('[name=code]');
+          if (r.devCode) code.value = r.devCode; // 开发环境：服务端直接返回验证码
+          toast(LSL.API ? '验证码已发送' + (r.devCode ? '（开发环境已自动填入）' : '') : '验证码已发送（演示：' + LSL.DEMO_CODE + '）'); countdown(r.wait);
+          code.focus();
+        }, btn);
       });
       el.querySelector('#loginForm').addEventListener('submit', function (e) {
         e.preventDefault();
         var fd = new FormData(e.target);
-        var r = LSL.login(String(fd.get('phone')).trim(), String(fd.get('code')).trim());
-        if (!r.ok) return toast(r.msg);
-        if (timer) clearInterval(timer);
-        close();
-        var c = LSL.current();
-        toast(r.isNew ? '注册成功，欢迎加入麓商联' : '登录成功');
-        if (!c.merchant) { state.bindPick = ''; state.bindMode = 'code'; state.stack = ['bind']; state.ys = [0]; state.from = null; render(); $page.scrollTop = 0; return; }
-        render();
-        if (after) after();
+        when(LSL.login(String(fd.get('phone')).trim(), String(fd.get('code')).trim()), function (r) {
+          if (!r.ok) return toast(r.msg);
+          if (timer) clearInterval(timer);
+          close();
+          var c = LSL.current();
+          toast(r.isNew ? '注册成功，欢迎加入麓商联' : '登录成功');
+          if (!c.merchant) { state.bindPick = ''; state.bindMode = 'code'; state.stack = ['bind']; state.ys = [0]; state.from = null; render(); $page.scrollTop = 0; return; }
+          render();
+          if (after) after();
+        }, e.target.querySelector('[type=submit]'));
       });
     });
   }
@@ -685,16 +695,18 @@
     var body = '<div style="margin-bottom:14px">' + chip(t.section) + ' <span class="chip plain">' + esc(t.form) + '</span></div><h4 class="heavy" style="font-size:17px">' + esc(t.title) + '</h4>' +
       '<p class="muted" style="font-size:12px;margin:6px 0 16px">计分：' + esc(t.pointsText) + ' · 核验：' + esc(t.verify) + '</p><form id="claimForm">' +
       '<label class="field"><span>情况说明</span><textarea name="note" placeholder="参与时间、内容等"></textarea></label>' +
-      '<label class="field"><span>上传凭证（' + esc(t.verify) + '）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label>' +
+      // 正式版：图片要先直传 OSS，接入前先不显示上传，凭证由工作人员现场核验
+      (LSL.API ? '<p class="muted" style="font-size:12px;margin:-4px 0 14px">凭证图片上传即将开放，可先在说明中写清参与情况，工作人员核验后发分。</p>' : '<label class="field"><span>上传凭证（' + esc(t.verify) + '）</span><label class="upload" id="up"><input type="file" accept="image/*" hidden /><span>＋ 点击上传图片</span></label></label>') +
       '<button class="btn block" type="submit">提交申报</button><p class="mono" style="margin-top:12px;letter-spacing:.06em;text-align:center">提交后由运营审核，通过即发放积分</p></form>';
     sheet('提交积分申报', body, function (el, close) {
       var img = bindUpload(el);
       el.querySelector('#claimForm').addEventListener('submit', function (e) {
         e.preventDefault();
         var fd = new FormData(e.target), c = LSL.current();
-        var r = LSL.submitClaim({ merchantId: c.merchant.id, userId: c.user.id, taskId: tid, note: fd.get('note'), image: img() });
-        if (!r.ok) return toast(r.msg);
-        close(); LSLFX.burst($screen, T().burst); toast('已提交，等待审核'); render();
+        when(LSL.submitClaim({ merchantId: c.merchant.id, userId: c.user.id, taskId: tid, note: fd.get('note'), image: img() }), function (r) {
+          if (!r.ok) return toast(r.msg);
+          close(); LSLFX.burst($screen, T().burst); toast('已提交，等待审核'); render();
+        }, e.target.querySelector('[type=submit]'));
       });
     });
   }
@@ -716,9 +728,10 @@
       el.querySelector('#donateForm').addEventListener('submit', function (e) {
         e.preventDefault();
         var fd = new FormData(e.target), c = LSL.current();
-        var r = LSL.submitCharity({ merchantId: c.merchant.id, userId: c.user.id, projectId: pid, amount: fd.get('amount'), note: fd.get('note'), image: img() });
-        if (!r.ok) return toast(r.msg);
-        close(); LSLFX.burst($screen, T().burst); toast('已提交，等待审核'); render();
+        when(LSL.submitCharity({ merchantId: c.merchant.id, userId: c.user.id, projectId: pid, amount: fd.get('amount'), note: fd.get('note'), image: img() }), function (r) {
+          if (!r.ok) return toast(r.msg);
+          close(); LSLFX.burst($screen, T().burst); toast('已提交，等待审核'); render();
+        }, e.target.querySelector('[type=submit]'));
       });
     });
   }
@@ -756,10 +769,11 @@
       '<p style="font-size:13px;font-weight:800;margin-bottom:16px">' + shortfall(m, r) + '</p><button class="btn block" id="doRedeem"' + (enough ? '' : ' disabled') + '>确认兑换（扣 ' + r.cost + ' 分）</button>' +
       '<p class="mono" style="margin-top:12px;letter-spacing:.06em;text-align:center">只扣可用积分，年度贡献值不变</p>';
     sheet('兑换权益', body, function (el, close) {
-      el.querySelector('#doRedeem').addEventListener('click', function () {
-        var res = LSL.redeem(m.id, rid, c.user.id);
-        if (!res.ok) return toast(res.msg);
-        close(); LSLFX.burst($screen, T().burst); toast('兑换成功，运营将尽快联系你'); render();
+      el.querySelector('#doRedeem').addEventListener('click', function (e) {
+        when(LSL.redeem(m.id, rid, c.user.id), function (res) {
+          if (!res.ok) return toast(res.msg);
+          close(); LSLFX.burst($screen, T().burst); toast('兑换成功，运营将尽快联系你'); render();
+        }, e.currentTarget);
       });
     });
   }
@@ -822,8 +836,8 @@
     if (d.topic) { state.topic = d.topic; return render(); }
     if (d.copy) { copyText(d.copy); return; }
     if (d.switch !== undefined) return openSwitch();
-    if (d.rename !== undefined) { var c = LSL.current(); var nm = window.prompt ? prompt('你的称呼', c.user.name || '') : null; if (nm != null) { LSL.setUserName(c.user.id, nm.trim().slice(0, 20)); render(); } return; }
-    if (d.unbind) { if (confirmSafe('确认移除该成员？')) { LSL.removeMember(d.unbind); toast('已移除'); render(); } return; }
+    if (d.rename !== undefined) { var c = LSL.current(); var nm = window.prompt ? prompt('你的称呼', c.user.name || '') : null; if (nm != null && nm.trim()) when(LSL.setUserName(c.user.id, nm.trim().slice(0, 20)), function (r) { if (r.ok === false) return toast(r.msg); render(); }); return; }
+    if (d.unbind) { if (confirmSafe('确认移除该成员？')) when(LSL.removeMember(d.unbind), function (r) { if (r.ok === false) return toast(r.msg); toast('已移除'); render(); }); return; }
     if (d.leadAgain !== undefined) { state.leadDone = false; render(); }
   });
   function need0(fn) { if (!LSL.current()) return openLogin(fn); fn(); }
@@ -840,9 +854,11 @@
       '<li>积分记在你的个人账号下，与门店积分分开</li><li>可参加面向非商户、以及两类均可参加的活动</li><li>积分暂不能兑换权益，会一直保留在账号中（兑换后续开放）</li><li>之后成为商户，仍可再绑定门店，两个账号可切换</li></ul>' +
       '<button class="btn block" data-ok>确认开通</button>', function (el, close) {
       el.querySelector('[data-ok]').addEventListener('click', function () {
-        var r = LSL.createPersonal(); close();
-        if (!r.ok) return toast(r.msg);
-        toast(r.existed ? '已切换到个人账号' : '个人账号已开通'); go('home');
+        when(LSL.createPersonal(), function (r) {
+          close();
+          if (!r.ok) return toast(r.msg);
+          toast(r.existed ? '已切换到个人账号' : '个人账号已开通'); go('home');
+        }, el.querySelector('[data-ok]'));
       });
     });
   }
@@ -860,27 +876,36 @@
     document.querySelectorAll('#bindList [data-q]').forEach(function (b) { b.style.display = !q || b.dataset.q.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });
   });
   $page.addEventListener('submit', function (e) {
-    var f = e.target, fd = new FormData(f), c = LSL.current(), r;
+    var f = e.target, fd = new FormData(f), c = LSL.current(), btn = f.querySelector('[type=submit]');
     e.preventDefault();
     if (f.id === 'leadForm') {
-      r = LSL.submitLead({ name: String(fd.get('name')).trim(), phone: String(fd.get('phone')).trim(), company: String(fd.get('company') || '').trim(), type: fd.get('type') });
-      if (!r.ok) return toast(r.msg);
-      state.leadDone = true; LSLFX.burst($screen, T().burst); toast('提交成功'); render({ quiet: true });
-      var lb = $page.querySelector('.lead-box'); if (lb) lb.scrollIntoView({ block: 'center' });
+      when(LSL.submitLead({ name: String(fd.get('name')).trim(), phone: String(fd.get('phone')).trim(), company: String(fd.get('company') || '').trim(), type: fd.get('type') }), function (r) {
+        if (!r.ok) return toast(r.msg);
+        state.leadDone = true; LSLFX.burst($screen, T().burst); toast('提交成功'); render({ quiet: true });
+        var lb = $page.querySelector('.lead-box'); if (lb) lb.scrollIntoView({ block: 'center' });
+      }, btn);
     } else if (f.id === 'codeBind') {
-      r = LSL.bindByCode(c.user.id, state.bindPick, fd.get('code'));
-      if (!r.ok) return toast(r.msg);
-      LSLFX.burst($screen, T().burst); toast('绑定成功'); state.bindPick = ''; go('home');
+      when(LSL.bindByCode(c.user.id, state.bindPick, fd.get('code')), function (r) {
+        if (!r.ok) return toast(r.msg);
+        LSLFX.burst($screen, T().burst); toast('绑定成功'); state.bindPick = ''; go('home');
+      }, btn);
     } else if (f.id === 'reviewBind') {
-      if (fd.get('name')) LSL.setUserName(c.user.id, String(fd.get('name')).trim());
-      r = LSL.requestBind(c.user.id, state.bindPick, fd.get('note'), f.__img ? f.__img() : '');
-      if (!r.ok) return toast(r.msg);
-      toast('已提交，等待运营审核'); state.bindPick = ''; render();
+      var nm = String(fd.get('name') || '').trim();
+      when(nm && nm !== c.user.name ? LSL.setUserName(c.user.id, nm) : null, function () {
+        when(LSL.requestBind(c.user.id, state.bindPick, fd.get('note'), f.__img ? f.__img() : ''), function (r) {
+          if (!r.ok) return toast(r.msg);
+          toast('已提交，等待运营审核'); state.bindPick = ''; render();
+        }, btn);
+      });
     } else if (f.id === 'applyForm') {
       if (!fd.getAll('districts').length) return toast('请选择所属商圈');
-      LSL.apply({ name: fd.get('name'), category: fd.get('category'), unit: fd.get('unit'), contact: fd.get('contact'), districts: fd.getAll('districts'), phone: c.user.phone, userId: c.user.id });
-      if (fd.get('contact')) LSL.setUserName(c.user.id, String(fd.get('contact')).trim());
-      toast('入驻申请已提交，等待运营审核'); state.bindMode = 'code'; render();
+      var ct = String(fd.get('contact') || '').trim();
+      when(LSL.apply({ name: fd.get('name'), category: fd.get('category'), unit: fd.get('unit'), contact: ct, districts: fd.getAll('districts'), phone: c.user.phone, userId: c.user.id }), function (r) {
+        if (r.ok === false) return toast(r.msg);
+        when(ct && ct !== c.user.name ? LSL.setUserName(c.user.id, ct) : null, function () {
+          toast('入驻申请已提交，等待运营审核'); state.bindMode = 'code'; render();
+        });
+      }, btn);
     }
   });
   // 审核表单的图片上传
@@ -894,6 +919,8 @@
   LSL.onChange(function (src) { if (src === 'remote' && !document.querySelector('.mask')) { var y = $page.scrollTop; render({ quiet: true }); $page.scrollTop = y; } });
 
   /* ---------- 启动 ---------- */
+  // 正式版：页面左侧说明去掉演示验证码
+  if (LSL.API) Array.prototype.forEach.call(document.querySelectorAll('.demo-only'), function (el) { el.remove(); });
   LSLFX.setShape('dot');
-  render();
+  if (LSL.ready) LSL.ready.then(function () { render(); }); else render();
 })();

@@ -28,6 +28,7 @@ export async function accountView(db: Db, a: Account & { district?: District | n
     kind: a.kind,
     name: a.name,
     category: a.category,
+    unit: a.unit,
     code: a.code,
     district: a.district ? { id: a.district.id, name: a.district.name } : null,
     memberType: a.memberType,

@@ -25,6 +25,7 @@ export function client(app: FastifyInstance) {
     get: (url: string, o?: Opts) => call('GET', url, o),
     post: (url: string, o?: Opts) => call('POST', url, o),
     patch: (url: string, o?: Opts) => call('PATCH', url, o),
+    del: (url: string, o?: Opts) => call('DELETE', url, o),
 
     /** 走完整短信登录流程，返回 token 与 me */
     async login(phone: string, ip = '10.0.0.' + (Number(phone.slice(-2)) || 1)) {
