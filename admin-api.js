@@ -191,13 +191,15 @@
         sup ? get('/admins') : null, sup ? get('/audit-logs?size=50') : null,
         get('/rewards'), get('/orders?size=100'),
         get('/contents'), get('/charity'), get('/courses'), get('/leads'),
-        fetch(String(cfg.api).replace(/\/$/, '') + '/stats').then(function (r) { return r.json(); }, function () { return null; })
+        fetch(String(cfg.api).replace(/\/$/, '') + '/stats').then(function (r) { return r.json(); }, function () { return null; }),
+        get('/stats/overview')
       ]).then(function (x) {
         S.pending = items(x[0]); S.recent = items(x[1]); S.apps = items(x[2]); S.binds = items(x[3]);
         S.stores = items(x[4]); S.persons = items(x[5]); S.districts = items(x[6]); S.tasks = items(x[7]);
         S.admins = items(x[8]); S.logs = items(x[9]);
         S.rewards = items(x[10]); S.orders = items(x[11]);
         if (x[12] && x[12].ok) S.contents = x[12].data;
+        S.overview = x[17] && x[17].ok ? x[17].data : S.overview;
         S.charity = items(x[13]); S.courses = items(x[14]); S.leads = items(x[15]); S.stats = x[16] && x[16].ok ? x[16].data : S.stats;
         project(); emit();
       });
@@ -361,6 +363,23 @@
   LSL.merchantsOfPhone = function (phone) {
     var l = S.leads.filter(function (x) { return x.phone === phone; })[0];
     return l ? l.stores.map(function (s) { return { id: s.id, name: s.name, memberType: s.memberType }; }) : [];
+  };
+  /* 数据统计：服务端口径（GET /stats/overview） */
+  LSL.overview = function () { return S.overview || null; };
+  /* CSV 导出：服务端生成（带登录凭证下载，再交给浏览器保存） */
+  LSL.exportCsv = function (type, from, to) {
+    var q = '?type=' + encodeURIComponent(type) + (from ? '&from=' + encodeURIComponent(from) : '') + (to ? '&to=' + encodeURIComponent(to) : '');
+    return fetch(BASE + '/stats/export' + q, { headers: { Authorization: 'Bearer ' + (ls(TOKEN_KEY) || '') } }).then(function (res) {
+      if (!res.ok) return res.json().then(function (j) { return fail(j.msg || '导出失败'); }, function () { return fail('导出失败'); });
+      var cd = res.headers.get('Content-Disposition') || '', m = /filename\*=UTF-8''([^;]+)/.exec(cd);
+      return res.blob().then(function (b) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(b); a.download = m ? decodeURIComponent(m[1]) : 'lsl-' + type + '.csv';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+        return { ok: true };
+      });
+    }, function () { return fail('网络异常，请检查网络后重试'); });
   };
   /* 首页统计：内容管理里的「当前显示」 */
   LSL.statValue = function (st) {

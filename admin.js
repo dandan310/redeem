@@ -497,6 +497,7 @@
     return h;
   }
   function exportLeads() {
+    if (API) return when(LSL.exportCsv('leads'), function (r) { if (!r.ok) toast(r.msg); });
     var rows = [['提交时间', '姓名', '手机号', '公司&品牌', '类型', '审核状态', '备注']].concat(LSL.db().leads.map(function (l) {
       return [fmtDate(l.createdAt), l.name, l.phone, l.company, l.type, LSL.LEAD_STATUS[l.status], l.note];
     }));
@@ -511,6 +512,7 @@
 
   /* ---------- 数据统计 ---------- */
   function vStats() {
+    if (API && LSL.overview()) return vStatsApi(LSL.overview());
     var db = LSL.db();
     var issued = db.ledger.filter(function (l) { return l.type === 'earn'; }).reduce(function (s, l) { return s + l.points; }, 0);
     var spent = db.ledger.filter(function (l) { return l.type === 'spend'; }).reduce(function (s, l) { return s - l.points; }, 0);
@@ -528,6 +530,26 @@
     h += '<div class="a-sub">商户贡献排行</div><table class="tbl rv"><tr><th>#</th><th>门店</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>等级</th></tr>' + rank.map(function (m, k) {
       var a = LSL.annual(m);
       return '<tr><td class="num' + (k < 3 ? ' orange' : '') + '">' + pad(k + 1) + '</td><td><b>' + esc(m.name) + '</b></td>' + LSL.SECTIONS.map(function (s) { return '<td class="num">' + (m.sections[s.key] || 0) + '</td>'; }).join('') + '<td class="num">' + a + '</td><td>' + LSL.level(a).cur.name + '</td></tr>';
+    }).join('') + '</table>';
+    return h;
+  }
+  // 接口模式：全部数字来自服务端统计；可导出 CSV
+  function vStatsApi(o) {
+    var h = head('数据统计', '截至 ' + fmtDate(Date.now()) + ' · ' + o.year + ' 年度');
+    h += '<div class="a-grid c4 tilt">' + kpi('累计发放', fmtNum(o.issued), '+', 'POINTS ISSUED') + kpi('累计消耗', fmtNum(o.spent), '-', 'POINTS SPENT') + kpi('申报通过率', o.approvalRate, '%', 'APPROVAL RATE') + kpi('入驻商户', o.merchants, '家', 'MERCHANTS') + '</div>';
+    h += '<div class="a-grid c4 tilt" style="margin-top:20px">' + kpi('注册用户', o.users, '人', 'USERS') + kpi('联合会会员', o.members, '家', 'MEMBERS') + kpi('公益已筹', fmtNum(o.donation), '元', 'GIVING') + kpi('非商户个人用户', o.persons, '人', 'PERSONS') + '</div>';
+    var total = LSL.SECTIONS.reduce(function (t, s) { return t + (o.sections[s.key] || 0); }, 0) || 1;
+    h += '<div class="a-sub">三大板块贡献分布 <span class="mono">' + o.year + ' 年度</span></div><div class="card dist rv">' + LSL.SECTIONS.map(function (s) {
+      var v = o.sections[s.key] || 0;
+      return '<div class="dist-row"><b>' + s.name + '</b><div class="bar rv"><i class="' + s.key + '" style="--w:' + (v / total * 100) + '%"></i></div><span>' + fxNum('num', v, 'dist-' + s.key + '-' + v) + '</span></div>';
+    }).join('') + '</div>';
+    h += '<div class="a-sub">导出数据 <span class="mono">CSV，Excel 可直接打开</span></div><form class="card export-bar rv" id="exportForm">' +
+      '<label>开始日期 <input type="date" name="from" /></label><label>结束日期 <input type="date" name="to" /></label>' +
+      '<span class="ops"><button class="btn sm" data-export-type="accounts" type="button">账号与积分</button><button class="btn sm" data-export-type="ledger" type="button">积分流水</button>' +
+      '<button class="btn sm" data-export-type="claims" type="button">申报记录</button><button class="btn sm" data-export-type="orders" type="button">兑换订单</button><button class="btn sm" data-export-type="leads" type="button">入会申请</button></span>' +
+      '<small class="muted">日期只对流水、申报、订单、入会申请生效；留空导出全部。导出会记入操作日志。</small></form>';
+    h += '<div class="a-sub">商户贡献排行 <span class="mono">前 100 名</span></div><table class="tbl rv"><tr><th>#</th><th>门店</th>' + LSL.SECTIONS.map(function (s) { return '<th>' + s.name + '</th>'; }).join('') + '<th>年度贡献</th><th>可用积分</th><th>等级</th></tr>' + o.ranking.map(function (m, k) {
+      return '<tr><td class="num' + (k < 3 ? ' orange' : '') + '">' + pad(k + 1) + '</td><td><b>' + esc(m.name) + '</b></td>' + LSL.SECTIONS.map(function (s) { return '<td class="num">' + (m.sections[s.key] || 0) + '</td>'; }).join('') + '<td class="num">' + m.annual + '</td><td class="num">' + m.points + '</td><td>' + esc(m.level) + '</td></tr>';
     }).join('') + '</table>';
     return h;
   }
@@ -792,6 +814,10 @@
     else if (d.order) { p = d.order.split(':'); return act(LSL.setOrderStatus(p[0], p[1]), '已更新为' + p[1]); }
     else if (d.orderCancel) { var cr = prompt('取消原因（商户可见），取消后退回积分与库存', ''); if (cr === null) return; return act(LSL.cancelOrder(d.orderCancel, cr), '已取消，积分已退回'); }
     else if (d.export !== undefined) return exportLeads();
+    else if (d.exportType) {
+      var ef = document.getElementById('exportForm'), efd = new FormData(ef);
+      return when(LSL.exportCsv(d.exportType, efd.get('from'), efd.get('to')), function (r) { toast(r.ok ? '已导出' : r.msg); }, t);
+    }
     else if (d.leadNote) {
       var ld = LSL.find('leads', d.leadNote); var note = prompt('跟进备注', ld.note || ''); if (note === null) return;
       if (API) return act(LSL.setLeadNote(ld.id, note), '备注已保存');

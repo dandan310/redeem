@@ -1,0 +1,24 @@
+# 生产 / 测试环境：只跑服务端；数据库用阿里云 RDS PostgreSQL，静态页面由宿主机 Nginx 提供（见 nginx.conf）
+# 用法（在 deploy/ 目录）：
+#   cp ../server/.env.example .env.server && 按注释填写（NODE_ENV=production、RDS 地址、密钥、短信、OSS）
+#   docker compose up -d --build
+services:
+  api:
+    build: ../server
+    image: lsl-points-server:latest
+    restart: unless-stopped
+    env_file: .env.server
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      TRUST_PROXY: "true"
+      WEB_ROOT: ""
+    ports:
+      - "127.0.0.1:3000:3000" # 只给本机 Nginx 反代，不直接对外
+    volumes:
+      - uploads:/app/uploads # STORAGE=local 时的图片目录；用 OSS 时可以去掉
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+volumes:
+  uploads:

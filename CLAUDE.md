@@ -45,6 +45,7 @@ Node.js + TypeScript + Fastify + Prisma 7（`@prisma/adapter-pg`）+ PostgreSQL�
 - 积分只能经 `src/modules/points/service.ts` 修改：发分 `grant` / `revokeGrant`（与演示版的不变式相同），兑换 `spend` / `refund`（只动可用积分与流水）；年度分项按北京时间自然年存在 `account_year_sections`。改动积分路径后跑 `reconcile()`（测试里有）确认对账一致。
 - 业务常量（板块、分类→板块、参与对象、等级）在 `src/lib/rules.ts`，与 `store.js` 顶部常量保持一致。
 - 后台写操作在同一事务里调用 `audit()`；审核类操作用带状态条件的 `updateMany` 防止重复处理。
+- 短信通知（`sms.notify`）在事务提交后调用，不放进事务里；图片读写只经 `src/lib/storage.ts`（`STORAGE=local|oss`）。部署文件在 `deploy/`，CI 在 `.github/workflows/server.yml`。
 
 ### 页面接入（`config.js` + `api.js` / `admin-api.js`）
 

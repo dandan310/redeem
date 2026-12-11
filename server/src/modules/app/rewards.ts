@@ -25,7 +25,7 @@ async function orderNo(tx: Tx) {
   throw new Error('订单号生成失败');
 }
 
-const keySchema = z.string().trim().min(8).max(64).regex(/^[\w-]+$/);
+const keySchema = z.string().trim().min(8, '请求标识（Idempotency-Key）应为 8–64 位字母、数字、下划线或短横线').max(64, '请求标识（Idempotency-Key）应为 8–64 位字母、数字、下划线或短横线').regex(/^[\w-]+$/, '请求标识（Idempotency-Key）应为 8–64 位字母、数字、下划线或短横线');
 
 export default async function rewardRoutes(app: FastifyInstance) {
   // 游客看到全部上架权益；选中账号后按参与对象过滤

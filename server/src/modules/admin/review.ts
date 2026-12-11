@@ -10,6 +10,7 @@ import { ok, pageQuery, parse, skipTake, uuidSchema } from '../../lib/http.ts';
 import { uniqueBindCode, uniqueCode } from '../accounts.ts';
 import { grant, revokeGrant } from '../points/service.ts';
 import { fileUrl } from '../../lib/storage.ts';
+import { sms } from '../../lib/sms.ts';
 import { yearOf } from '../../lib/time.ts';
 
 const idParam = z.object({ id: uuidSchema });
@@ -53,20 +54,24 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
       await tx.claim.update({ where: { id }, data: { points: pts } });
       if (pts > 0) await grant(tx, { accountId: c.accountId, section: c.section, points: pts, title: c.title, refType: 'claim', refId: c.id, operatorId: admin.id });
       await audit(tx, req, admin.id, '通过积分申报', { type: 'claim', id }, { accountId: c.accountId, title: c.title, points: pts });
-      return { id, points: pts };
+      const u = c.userId ? await tx.user.findUnique({ where: { id: c.userId }, select: { phone: true } }) : null;
+      return { id, points: pts, phone: u?.phone, title: c.title };
     });
-    return ok(res);
+    sms.notify(res.phone, 'review', { title: res.title, result: res.points > 0 ? `已通过，获得 ${res.points} 积分` : '已通过' });
+    return ok({ id: res.id, points: res.points });
   });
 
   app.post('/api/admin/claims/:id/reject', async (req) => {
     const { admin } = await requireAdmin(req);
     const { id } = parse(idParam, req.params);
     const { reason } = parse(z.object({ reason: z.string().trim().max(200).default('') }), req.body);
-    await prisma.$transaction(async (tx) => {
+    const c = await prisma.$transaction(async (tx) => {
       const upd = await tx.claim.updateMany({ where: { id, status: 'pending' }, data: { status: 'rejected', reason, reviewedBy: admin.id, reviewedAt: new Date() } });
       if (!upd.count) throw conflict(STALE, 'STALE');
       await audit(tx, req, admin.id, '退回积分申报', { type: 'claim', id }, { reason });
+      return tx.claim.findUnique({ where: { id }, select: { title: true, user: { select: { phone: true } } } });
     });
+    sms.notify(c?.user?.phone, 'review', { title: c?.title ?? '积分申报', result: '未通过，请登录查看原因' });
     return ok(null);
   });
 
@@ -124,9 +129,10 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
       const upd = await tx.application.updateMany({ where: { id, status: 'pending' }, data: { status: pass ? 'approved' : 'rejected', accountId, reviewedBy: admin.id, reviewedAt: new Date() } });
       if (!upd.count) throw conflict(STALE, 'STALE'); // 回滚上面新建的门店
       await audit(tx, req, admin.id, pass ? '通过入驻申请' : '驳回入驻申请', { type: 'application', id }, { name: a.name, accountId });
-      return { id, status: pass ? 'approved' : 'rejected', accountId };
+      return { id, status: pass ? 'approved' : 'rejected', accountId, phone: a.phone, name: a.name };
     });
-    return ok(res);
+    sms.notify(res.phone, 'review', { title: '入驻申请 · ' + res.name, result: pass ? '已通过' : '未通过' });
+    return ok({ id: res.id, status: res.status, accountId: res.accountId });
   });
 
   /* ---------- 门店成员绑定申请 ---------- */
@@ -155,8 +161,10 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
       const upd = await tx.accountMember.updateMany({ where: { id, status: 'pending' }, data: { status: pass ? 'active' : 'rejected', role, reviewedBy: admin.id, reviewedAt: new Date() } });
       if (!upd.count) throw conflict(STALE, 'STALE');
       await audit(tx, req, admin.id, pass ? '通过门店绑定' : '驳回门店绑定', { type: 'member', id }, { accountId: m.accountId, userId: m.userId, role });
-      return { id, status: pass ? 'active' : 'rejected', role: pass ? role : null };
+      const info = await tx.accountMember.findUnique({ where: { id }, select: { user: { select: { phone: true } }, account: { select: { name: true } } } });
+      return { id, status: pass ? 'active' : 'rejected', role: pass ? role : null, phone: info?.user.phone, name: info?.account.name ?? '' };
     });
-    return ok(res);
+    sms.notify(res.phone, 'review', { title: '绑定门店 · ' + res.name, result: pass ? '已通过' : '未通过' });
+    return ok({ id: res.id, status: res.status, role: res.role });
   });
 }

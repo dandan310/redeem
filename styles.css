@@ -526,3 +526,8 @@ table.tbl { width: 100%; border-collapse: collapse; background: var(--surface); 
 .checks.col { flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
 .checks.col label.done { opacity: .55; }
 .checks small { color: var(--muted); }
+/* 数据统计 · 导出（接口模式） */
+.export-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.export-bar label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.export-bar input[type="date"] { padding: 6px 8px; border: 1px solid var(--line, #ccc); background: transparent; font: inherit; }
+.export-bar small { flex-basis: 100%; }

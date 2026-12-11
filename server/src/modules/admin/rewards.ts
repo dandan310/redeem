@@ -1,4 +1,5 @@
 /* 运营后台：权益管理、兑换订单处理（取消时退回积分与库存） */
+import { sms } from '../../lib/sms.ts';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '../../db.ts';
@@ -105,8 +106,11 @@ export default async function adminRewardRoutes(app: FastifyInstance) {
         await tx.reward.update({ where: { id: o.rewardId }, data: { stock: { increment: 1 } } });
       }
       await audit(tx, req, admin.id, '兑换订单' + LABEL[b.status], { type: 'order', id }, { no: o.no, name: o.name, ...(b.status === 'cancelled' ? { refund: o.cost, reason: b.reason } : {}) });
-      return { id, status: b.status };
+      const u = o.userId ? await tx.user.findUnique({ where: { id: o.userId }, select: { phone: true } }) : null;
+      return { id, status: b.status, phone: u?.phone, name: o.name };
     });
-    return ok(res);
+    const STATUS_TEXT = { processing: '正在处理', done: '已完成', cancelled: '已取消，积分已退回' } as const;
+    sms.notify(res.phone, 'order', { title: res.name, status: STATUS_TEXT[res.status] });
+    return ok({ id: res.id, status: res.status });
   });
 }

@@ -1,0 +1,32 @@
+name: server
+
+on:
+  push:
+    paths: ['server/**', '.github/workflows/server.yml']
+  pull_request:
+    paths: ['server/**', '.github/workflows/server.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: lsl, POSTGRES_PASSWORD: lsl, POSTGRES_DB: lsl }
+        ports: ['54329:5432']
+        options: >-
+          --health-cmd "pg_isready -U lsl" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 8.15.4 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: server/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+        env: { DATABASE_URL: postgresql://lsl:lsl@localhost:54329/lsl }
+      - run: pnpm typecheck
+      - run: pnpm test

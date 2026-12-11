@@ -7,11 +7,10 @@ import { requireAdmin, requireUser } from '../lib/auth.ts';
 import { notFound } from '../lib/errors.ts';
 import { ok, parse } from '../lib/http.ts';
 import { hit } from '../lib/ratelimit.ts';
-import { fileUrl, resolveFile, saveImage, userOwner } from '../lib/storage.ts';
+import { MIME, fileUrl, resolveFile, saveImage, userOwner } from '../lib/storage.ts';
 
 const body = z.object({ dataUrl: z.string().max(5 * 1024 * 1024, '图片不能超过 3 MB') });
 const UPLOAD = { bodyLimit: 5 * 1024 * 1024 };
-const MIME: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 
 export default async function fileRoutes(app: FastifyInstance) {
   // 商户：申报凭证、绑定照片（私有）。返回 key 用于提交，url 用于预览
@@ -29,6 +28,7 @@ export default async function fileRoutes(app: FastifyInstance) {
     return ok({ key, url: fileUrl(key) });
   });
 
+  // 本地存储时读取文件（OSS 时直接返回 OSS 地址，不经过这里）
   app.get('/api/files/*', async (req, reply) => {
     const key = (req.params as { '*': string })['*'];
     const q = req.query as { e?: string; s?: string };

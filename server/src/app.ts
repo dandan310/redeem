@@ -10,6 +10,7 @@ import adminManageRoutes from './modules/admin/manage.ts';
 import adminPeopleRoutes from './modules/admin/people.ts';
 import adminRewardRoutes from './modules/admin/rewards.ts';
 import adminContentRoutes from './modules/admin/content.ts';
+import adminStatsRoutes from './modules/admin/stats.ts';
 import fileRoutes from './modules/files.ts';
 import siteRoutes from './modules/app/site.ts';
 import adminReviewRoutes from './modules/admin/review.ts';
@@ -53,6 +54,7 @@ export async function buildApp() {
   await app.register(adminPeopleRoutes);
   await app.register(adminRewardRoutes);
   await app.register(adminContentRoutes);
+  await app.register(adminStatsRoutes);
   if (env.WEB_ROOT) await serveWeb(app, path.resolve(env.WEB_ROOT));
   return app;
 }

@@ -10,13 +10,14 @@ export async function resetDb() {
   await prisma.$executeRawUnsafe(`TRUNCATE ${rows.map((r) => `"${r.tablename}"`).join(', ')} CASCADE`);
 }
 
-type Opts = { token?: string; account?: string; body?: unknown; query?: Record<string, string>; ip?: string };
+type Opts = { token?: string; account?: string; body?: unknown; query?: Record<string, string>; ip?: string; headers?: Record<string, string> };
 
 export function client(app: FastifyInstance) {
   async function call(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, o: Opts = {}) {
     const headers: Record<string, string> = {};
     if (o.token) headers.authorization = 'Bearer ' + o.token;
     if (o.account) headers['x-account-id'] = o.account;
+    Object.assign(headers, o.headers);
     const res = await app.inject({ method, url, headers, query: o.query, payload: o.body as object | undefined, remoteAddress: o.ip });
     return { status: res.statusCode, body: res.json() as { ok: boolean; data?: any; code?: string; msg?: string } };
   }
