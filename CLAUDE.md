@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 麓商联商户积分系统**演示版**：纯前端静态站点，没有构建步骤、没有依赖、没有测试和 lint。所有文件直接被浏览器加载（ES5 风格 IIFE，`'use strict'`，不用模块 / 打包器）。界面文案、注释、提交信息都用中文。
 
-产品说明、演示账号、积分规则、后台各栏目功能见 `README.md`；第一版功能清单见 `docs/`。改动功能时同步更新 README 中对应的描述。
+产品说明、演示账号、积分规则、后台各栏目功能见 `README.md`；第一版功能清单见 `docs/`；正式版（Node.js + PostgreSQL + 阿里云）的架构、数据模型、接口与分期见 `docs/正式版技术方案.md`。改动功能时同步更新 README 中对应的描述。
 
 ## 本地运行
 
