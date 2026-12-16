@@ -211,7 +211,7 @@
     var apps = db.applications.filter(function (a) { return a.status === 'pending'; });
     var mbs = db.members.filter(function (m) { return m.status === 'pending'; });
     var claims = db.claims.filter(function (c) { return c.status === 'pending'; }).sort(function (a, b) { return b.createdAt - a.createdAt; });
-    var done = db.claims.filter(function (c) { return c.status !== 'pending'; }).sort(function (a, b) { return (b.reviewedAt || b.createdAt) - (a.reviewedAt || a.createdAt); }).slice(0, 10);
+    var done = db.claims.filter(function (c) { return c.status !== 'pending' && c.status !== 'withdrawn'; }).sort(function (a, b) { return (b.reviewedAt || b.createdAt) - (a.reviewedAt || a.createdAt); }).slice(0, 10);
     var h = head('审核中心', apps.length + mbs.length + claims.length + ' 项待处理');
 
     h += '<div class="a-sub">新店入驻申请 <span class="mono">' + apps.length + ' PENDING</span></div>';
@@ -516,7 +516,7 @@
     var db = LSL.db();
     var issued = db.ledger.filter(function (l) { return l.type === 'earn'; }).reduce(function (s, l) { return s + l.points; }, 0);
     var spent = db.ledger.filter(function (l) { return l.type === 'spend'; }).reduce(function (s, l) { return s - l.points; }, 0);
-    var reviewed = db.claims.filter(function (c) { return c.status !== 'pending'; });
+    var reviewed = db.claims.filter(function (c) { return c.status !== 'pending' && c.status !== 'withdrawn'; });
     var rate = reviewed.length ? Math.round(reviewed.filter(function (c) { return c.status === 'approved' || c.status === 'revoked'; }).length / reviewed.length * 100) : 0;
     var bySec = {}; LSL.SECTIONS.forEach(function (s) { bySec[s.key] = db.merchants.reduce(function (t, m) { return t + (m.sections[s.key] || 0); }, 0); });
     var total = LSL.SECTIONS.reduce(function (t, s) { return t + bySec[s.key]; }, 0) || 1;

@@ -199,6 +199,7 @@ enum ClaimStatus {
   approved
   rejected
   revoked
+  withdrawn // 商户在审核前自行撤回
 }
 
 model Claim {
@@ -353,7 +354,7 @@ model Order {
   name           String // 兑换时的权益名称快照
   cost           Int // 兑换时的分值快照
   status         OrderStatus @default(pending)
-  reason         String      @default("") // 取消原因
+  reason         String      @default("") // 取消原因（商户自行取消时为“商户自行取消”）
   idempotencyKey String?     @map("idempotency_key")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz

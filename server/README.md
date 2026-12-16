@@ -60,11 +60,13 @@ WEB_ROOT=.. pnpm dev          # 由本服务同时提供页面：http://localhos
 | `SMS_TPL_REVIEW` | 通知 | 您提交的“${title}”${result}，详情请登录麓商联查看。 |
 | `SMS_TPL_ORDER` | 通知 | 您兑换的“${title}”${status}，详情请登录麓商联查看。 |
 
-审核类通知覆盖：入驻申请、门店绑定、积分申报（通过 / 退回）；兑换通知覆盖：处理中、已完成、已取消（退回积分）。通知在事务提交后发送，失败只记日志。
+**目前的规则：短信只用于注册登录**，只申请 `SMS_TPL_CODE` 一个模板，`SMS_TPL_REVIEW` / `SMS_TPL_ORDER` 留空（留空即不发）。以后需要时再申请模板填上：审核类通知覆盖入驻申请、门店绑定、积分申报（通过 / 退回）；兑换通知覆盖处理中、已完成、已取消（退回积分）。通知在事务提交后发送，失败只记日志。
+
+**H5 测试环境**（单台服务器，数据库也跑在 Docker 里，不开 RDS / OSS）：见 [`deploy/H5测试环境部署.md`](../deploy/H5测试环境部署.md)。
 
 OSS：Bucket 设为私有；`public/` 前缀的对象上传时设为公共读（Banner、海报等），`private/` 只通过 1 小时有效的签名地址访问。图片仍经服务端上传（≤ 3 MB，服务端校验文件头），没有用前端直传。
 
-**上线清单（需要麓湖 / 阿里云侧）**：备案子域名与 DNS、SSL 证书；短信签名资质与三个模板审核；阿里云 RAM 子账号（短信 + OSS 权限）、OSS Bucket（与 ECS 同地域）、RDS PostgreSQL 16；首个超级管理员密码；真实门店 / 商圈 / 店长手机号数据（导入脚本待数据格式确定后编写）；基金会月度捐赠数据格式（对账导入同上）；小程序业务域名配置。上线前做一次压测与备份恢复演练（`pg_restore` 到临时库后跑 `pnpm reconcile`）。
+**上线清单（需要麓湖 / 阿里云侧）**：备案子域名与 DNS、SSL 证书；短信签名资质与验证码模板审核；阿里云 RAM 子账号（短信 + OSS 权限）、OSS Bucket（与 ECS 同地域）、RDS PostgreSQL 16；首个超级管理员密码；真实门店 / 商圈 / 店长手机号数据（导入脚本待数据格式确定后编写）；基金会月度捐赠数据格式（对账导入同上）；小程序业务域名配置。上线前做一次压测与备份恢复演练（`pg_restore` 到临时库后跑 `pnpm reconcile`）。
 
 ## 常用命令
 
@@ -92,6 +94,6 @@ OSS：Bucket 设为私有；`public/` 前缀的对象上传时设为公共读（
 
 ## 接口（M1–M4）
 
-商户端：`POST /api/auth/sms` · `POST /api/auth/login` · `POST /api/auth/logout` · `GET/PATCH /api/me` · `POST /api/accounts/personal` · `POST /api/bind/code` · `POST /api/bind/request` · `POST /api/applications` · `GET /api/districts` · `GET /api/stores` · `GET /api/members` · `DELETE /api/members/:id`（店长移除店员） · `GET /api/tasks` · `GET /api/tasks/:id` · `POST /api/claims` · `GET /api/claims/mine` · `GET /api/ledger` · `GET /api/contrib` · `GET /api/rewards` · `POST /api/orders`（带 `Idempotency-Key`）· `GET /api/orders/mine` · `POST /api/uploads` · `GET /api/files/*` · `GET /api/content` · `GET /api/charity` · `POST /api/claims/charity` · `GET /api/stats` · `POST /api/leads`（游客可提交）
+商户端：`POST /api/auth/sms` · `POST /api/auth/login` · `POST /api/auth/logout` · `GET/PATCH /api/me` · `POST /api/accounts/personal` · `POST /api/bind/code` · `POST /api/bind/request` · `POST /api/applications` · `GET /api/districts` · `GET /api/stores` · `GET /api/members` · `DELETE /api/members/:id`（店长移除店员） · `GET /api/tasks` · `GET /api/tasks/:id` · `POST /api/claims` · `POST /api/claims/:id/withdraw`（审核前撤回） · `GET /api/claims/mine` · `GET /api/ledger` · `GET /api/contrib` · `GET /api/rewards` · `POST /api/orders`（带 `Idempotency-Key`）· `POST /api/orders/:id/cancel`（待处理时自行取消，退回积分与库存） · `GET /api/orders/mine` · `POST /api/uploads` · `GET /api/files/*` · `GET /api/content` · `GET /api/charity` · `POST /api/claims/charity` · `GET /api/stats` · `POST /api/leads`（游客可提交）
 
 后台：`POST /api/admin/auth/login|logout|password` · `GET /api/admin/me` · `GET /api/admin/claims` · `POST /api/admin/claims/:id/approve|reject|revoke` · `GET /api/admin/applications` · `POST /api/admin/applications/:id/review` · `GET /api/admin/members` · `POST /api/admin/members/:id/review` · `GET/POST/PATCH /api/admin/districts` · `GET/POST/PATCH /api/admin/tasks` · `POST /api/admin/tasks/:id/toggle` · `GET/POST /api/admin/accounts` · `PATCH /api/admin/accounts/:id` · `POST /api/admin/accounts/:id/bind-code/reset` · `PATCH/DELETE /api/admin/members/:id` · `POST /api/admin/users/:id/force-logout` · `GET/POST /api/admin/admins`、`PATCH /api/admin/admins/:id`、`POST /api/admin/admins/:id/reset-password|status`（仅超级管理员）· `GET/POST /api/admin/rewards`、`PATCH /api/admin/rewards/:id`、`POST /api/admin/rewards/:id/toggle` · `GET /api/admin/orders`、`PATCH /api/admin/orders/:id { status, reason }`（待处理 → 处理中 → 已完成；未完成可取消，取消时同一事务退回积分与库存）· `POST /api/admin/uploads` · `GET /api/admin/contents`、`PUT /api/admin/contents/:key` · `GET/POST /api/admin/charity`、`PATCH /api/admin/charity/:id`、`PATCH /api/admin/charity/:id/meta`（上下线 / 排序）· `GET/POST /api/admin/courses`、`PATCH/DELETE /api/admin/courses/:id`（已发分的不能删）、`POST /api/admin/courses/:id/award { accountIds }` · `GET /api/admin/leads`、`PATCH /api/admin/leads/:id { status, note }`（通过时该手机号绑定的门店标记会员）· `GET /api/admin/stats/overview` · `GET /api/admin/stats/export?type=accounts|ledger|claims|orders|leads&from=&to=`（CSV，Excel 可直接打开，导出记操作日志）· `GET /api/admin/audit-logs`

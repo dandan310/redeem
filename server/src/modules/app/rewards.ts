@@ -10,7 +10,7 @@ import { optionalAccount, requireAccount } from '../../lib/auth.ts';
 import { badRequest, conflict, notFound } from '../../lib/errors.ts';
 import { ok, pageQuery, parse, skipTake, uuidSchema } from '../../lib/http.ts';
 import { AUDIENCES, audienceOk } from '../../lib/rules.ts';
-import { spend } from '../points/service.ts';
+import { refund, spend } from '../points/service.ts';
 
 export const rewardView = (r: Reward) => ({ id: r.id, name: r.name, desc: r.desc, category: r.category, audience: r.audience, cost: r.cost, stock: r.stock, cond: r.cond, valid: r.valid });
 export const orderView = (o: Order) => ({ id: o.id, no: o.no, rewardId: o.rewardId, name: o.name, cost: o.cost, status: o.status, reason: o.reason, createdAt: o.createdAt, updatedAt: o.updatedAt });
@@ -74,6 +74,21 @@ export default async function rewardRoutes(app: FastifyInstance) {
       }
       throw e;
     }
+  });
+
+  // 商户自行取消：只限待处理的订单，同一事务退回积分与库存（与后台取消相同）；后台已开始处理则不能取消
+  app.post('/api/orders/:id/cancel', async (req) => {
+    const { account } = await requireAccount(req);
+    const { id } = parse(z.object({ id: uuidSchema }), req.params);
+    const o = await prisma.order.findFirst({ where: { id, accountId: account.id } });
+    if (!o) throw notFound('订单不存在');
+    await prisma.$transaction(async (tx) => {
+      const upd = await tx.order.updateMany({ where: { id, accountId: account.id, status: 'pending' }, data: { status: 'cancelled', reason: '商户自行取消' } });
+      if (!upd.count) throw conflict('订单已在处理，不能自行取消，请联系运营人员', 'NOT_PENDING');
+      await refund(tx, { accountId: o.accountId, points: o.cost, title: '退回 · ' + o.name, refType: 'order', refId: o.id });
+      await tx.reward.update({ where: { id: o.rewardId }, data: { stock: { increment: 1 } } });
+    });
+    return ok({ id, status: 'cancelled' });
   });
 
   app.get('/api/orders/mine', async (req) => {

@@ -1,0 +1,30 @@
+# 测试环境（H5 测试版）：数据库也用 Docker 跑在同一台服务器上，不开 RDS。
+# 用法（在 deploy/ 目录）：
+#   echo "PG_PASSWORD=$(openssl rand -hex 16)" > .env          # 数据库密码，只在本机使用
+#   .env.server 里 DATABASE_URL=postgresql://lsl:<同一个密码>@db:5432/lsl
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build
+# 数据在 pgdata 卷里；备份见 backup.sh 末尾的说明。正式上线换 RDS 时去掉本文件即可。
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lsl
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?请在 deploy/.env 里设置 PG_PASSWORD}
+      POSTGRES_DB: lsl
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lsl"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+  api:
+    depends_on:
+      db: { condition: service_healthy }
+volumes:
+  pgdata:

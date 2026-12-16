@@ -20,7 +20,7 @@ export default async function adminReviewRoutes(app: FastifyInstance) {
   /* ---------- 积分申报 ---------- */
   app.get('/api/admin/claims', async (req) => {
     await requireAdmin(req);
-    const q = parse(pageQuery.extend({ status: z.enum(['pending', 'approved', 'rejected', 'revoked']).optional(), accountId: uuidSchema.optional() }), req.query);
+    const q = parse(pageQuery.extend({ status: z.enum(['pending', 'approved', 'rejected', 'revoked', 'withdrawn']).optional(), accountId: uuidSchema.optional() }), req.query);
     const where: Prisma.ClaimWhereInput = { ...(q.status ? { status: q.status } : {}), ...(q.accountId ? { accountId: q.accountId } : {}) };
     const [items, total] = await Promise.all([
       prisma.claim.findMany({ where, include: { account: { select: { id: true, name: true, kind: true, code: true } }, user: { select: { name: true, phone: true } } }, orderBy: { createdAt: q.status === 'pending' ? 'asc' : 'desc' }, ...skipTake(q) }),

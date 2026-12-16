@@ -470,15 +470,17 @@
     if (!c || !c.merchant) return needStoreHTML();
     var list = LSL.db().claims.filter(function (x) { return x.merchantId === c.merchant.id; }).sort(function (a, b) { return b.createdAt - a.createdAt; });
     return listPage('我的申报', list.map(function (x) {
-      var st = { pending: '审核中', approved: '已发放', rejected: '已退回', revoked: '已撤回' }[x.status];
-      return '<li class="rv"><div class="t"><b>' + esc(x.title) + '</b><small>' + chip(x.section) + fmtDate(x.createdAt) + (x.reason ? ' · ' + esc(x.reason) : '') + '</small></div><div style="text-align:right"><div class="v ' + (x.status === 'approved' ? 'plus' : '') + '">' + (x.status === 'approved' ? '+' : '') + x.points + '</div><span class="status ' + x.status + '">' + st + '</span></div></li>';
+      var st = { pending: '审核中', approved: '已发放', rejected: '已退回', revoked: '积分已撤回', withdrawn: '已撤回' }[x.status];
+      return '<li class="rv"><div class="t"><b>' + esc(x.title) + '</b><small>' + chip(x.section) + fmtDate(x.createdAt) + (x.reason ? ' · ' + esc(x.reason) : '') + '</small></div><div style="text-align:right"><div class="v ' + (x.status === 'approved' ? 'plus' : '') + '">' + (x.status === 'approved' ? '+' : '') + x.points + '</div><span class="status ' + x.status + '">' + st + '</span>' +
+        (x.status === 'pending' ? '<br><button class="btn sm ghost" style="margin-top:6px" data-withdraw="' + x.id + '">撤回</button>' : '') + '</div></li>';
     }), '还没有申报记录');
   }
   function viewOrders(c) {
     if (!c || !c.merchant) return needStoreHTML();
     var list = LSL.db().orders.filter(function (x) { return x.merchantId === c.merchant.id; }).sort(function (a, b) { return b.createdAt - a.createdAt; });
     return listPage('我的兑换', list.map(function (o) {
-      return '<li class="rv"><div class="t"><b>' + esc(o.name) + '</b><small>' + esc(o.no) + ' · ' + fmtDate(o.createdAt) + '</small>' + (o.status === '已取消' ? '<small>积分已退回' + (o.reason ? ' · ' + esc(o.reason) : '') + '</small>' : '') + '</div><div style="text-align:right"><div class="v minus">-' + o.cost + '</div><span class="status s-' + o.status + '">' + o.status + '</span></div></li>';
+      return '<li class="rv"><div class="t"><b>' + esc(o.name) + '</b><small>' + esc(o.no) + ' · ' + fmtDate(o.createdAt) + '</small>' + (o.status === '已取消' ? '<small>积分已退回' + (o.reason ? ' · ' + esc(o.reason) : '') + '</small>' : '') + '</div><div style="text-align:right"><div class="v minus">-' + o.cost + '</div><span class="status s-' + o.status + '">' + o.status + '</span>' +
+        (o.status === '待处理' ? '<br><button class="btn sm ghost" style="margin-top:6px" data-cancel-order="' + o.id + '">取消</button>' : '') + '</div></li>';
     }), '还没有兑换记录');
   }
   function viewMembers(c) {
@@ -813,7 +815,7 @@
   $tabbar.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) go(b.getAttribute('data-tab')); });
   $back.addEventListener('click', back);
   $page.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-banner],[data-csec],[data-tcat],[data-personal],[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-lead-again]');
+    var t = e.target.closest('[data-banner],[data-csec],[data-tcat],[data-personal],[data-go],[data-push],[data-link],[data-scope],[data-district],[data-charity],[data-donate],[data-claim],[data-redeem],[data-login],[data-logout],[data-pick],[data-bind-mode],[data-topic],[data-copy],[data-switch],[data-rename],[data-unbind],[data-withdraw],[data-cancel-order],[data-lead-again]');
     if (!t || !$page.contains(t)) return;
     var d = t.dataset;
     if (d.banner) return openBanner(d.banner);
@@ -838,6 +840,8 @@
     if (d.switch !== undefined) return openSwitch();
     if (d.rename !== undefined) { var c = LSL.current(); var nm = window.prompt ? prompt('你的称呼', c.user.name || '') : null; if (nm != null && nm.trim()) when(LSL.setUserName(c.user.id, nm.trim().slice(0, 20)), function (r) { if (r.ok === false) return toast(r.msg); render(); }); return; }
     if (d.unbind) { if (confirmSafe('确认移除该成员？')) when(LSL.removeMember(d.unbind), function (r) { if (r.ok === false) return toast(r.msg); toast('已移除'); render(); }); return; }
+    if (d.withdraw) { if (confirmSafe('确认撤回这条申报？撤回后可重新提交。')) need(function (c) { when(LSL.withdrawClaim(c.merchant.id, d.withdraw), function (r) { if (r.ok === false) return toast(r.msg); toast('已撤回'); render(); }, t); }); return; }
+    if (d.cancelOrder) { if (confirmSafe('确认取消这笔兑换？积分会退回到可用积分。')) need(function (c) { when(LSL.cancelMyOrder(c.merchant.id, d.cancelOrder), function (r) { if (r.ok === false) return toast(r.msg); toast('已取消，积分已退回'); render(); }, t); }); return; }
     if (d.leadAgain !== undefined) { state.leadDone = false; render(); }
   });
   function need0(fn) { if (!LSL.current()) return openLogin(fn); fn(); }

@@ -92,6 +92,23 @@ describe('M1 核心闭环：入驻 → 申报 → 审核发分 → 积分', () =
     expect((await api.post('/api/claims', { token, account: accountId, body: { taskId: t.id } })).status).toBe(200);
     expect(await prisma.ledger.count()).toBe(0);
   });
+
+  it('审核前可撤回申报，撤回后不能再审核，可重新申报；已审核的不能撤回', async () => {
+    const admin = await api.adminLogin();
+    const { d, t } = await prepare(admin);
+    const s = await newStore(admin, '13800000004', d.id);
+    const other = await newStore(admin, '13800000005', d.id);
+    const c = (await api.post('/api/claims', { token: s.token, account: s.accountId, body: { taskId: t.id } })).body.data;
+    expect((await api.post(`/api/claims/${c.id}/withdraw`, { token: other.token, account: other.accountId })).status).toBe(404);
+    expect((await api.post(`/api/claims/${c.id}/withdraw`, { token: s.token, account: s.accountId })).body.data).toMatchObject({ status: 'withdrawn' });
+    expect((await api.post(`/api/admin/claims/${c.id}/approve`, { token: admin, body: {} })).status).not.toBe(200);
+    expect((await api.get('/api/claims/mine', { token: s.token, account: s.accountId })).body.data.items[0].status).toBe('withdrawn');
+
+    const c2 = (await api.post('/api/claims', { token: s.token, account: s.accountId, body: { taskId: t.id } })).body.data;
+    expect((await api.post(`/api/admin/claims/${c2.id}/approve`, { token: admin, body: {} })).status).toBe(200);
+    expect((await api.post(`/api/claims/${c2.id}/withdraw`, { token: s.token, account: s.accountId })).body.code).toBe('NOT_PENDING');
+    expect(await prisma.ledger.count()).toBe(1);
+  });
 });
 
 describe('账号与权限', () => {

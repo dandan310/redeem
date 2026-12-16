@@ -72,10 +72,21 @@ export default async function taskRoutes(app: FastifyInstance) {
 
   app.get('/api/claims/mine', async (req) => {
     const { account } = await requireAccount(req);
-    const q = parse(pageQuery.extend({ status: z.enum(['pending', 'approved', 'rejected', 'revoked']).optional() }), req.query);
+    const q = parse(pageQuery.extend({ status: z.enum(['pending', 'approved', 'rejected', 'revoked', 'withdrawn']).optional() }), req.query);
     const where: Prisma.ClaimWhereInput = { accountId: account.id, ...(q.status ? { status: q.status } : {}) };
     const [items, total] = await Promise.all([prisma.claim.findMany({ where, orderBy: { createdAt: 'desc' }, ...skipTake(q) }), prisma.claim.count({ where })]);
     return ok({ items: items.map(claimView), total });
+  });
+
+  // 撤回申报：只能撤回本账号审核中的申报（与后台审核用同一状态条件，先到先得）；凭证文件保留
+  app.post('/api/claims/:id/withdraw', async (req) => {
+    const { account } = await requireAccount(req);
+    const { id } = parse(z.object({ id: uuidSchema }), req.params);
+    const c = await prisma.claim.findFirst({ where: { id, accountId: account.id } });
+    if (!c) throw notFound('申报不存在');
+    const upd = await prisma.claim.updateMany({ where: { id, accountId: account.id, status: 'pending' }, data: { status: 'withdrawn' } });
+    if (!upd.count) throw conflict('该申报已审核，不能撤回', 'NOT_PENDING');
+    return ok({ id, status: 'withdrawn' });
   });
 
   // 积分明细（全部流水，含兑换扣分）

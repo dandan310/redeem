@@ -10,7 +10,7 @@ import { yearOf } from '../../lib/time.ts';
 
 const TYPE = { earn: '发放', revoke: '撤回', spend: '兑换', refund: '退回', adjust: '调整' } as Record<string, string>;
 const ORDER = { pending: '待处理', processing: '处理中', done: '已完成', cancelled: '已取消' } as Record<string, string>;
-const CLAIM = { pending: '待审核', approved: '已通过', rejected: '已退回', revoked: '已撤回' } as Record<string, string>;
+const CLAIM = { pending: '待审核', approved: '已通过', rejected: '已退回', revoked: '已撤回积分', withdrawn: '商户撤回' } as Record<string, string>;
 const LEAD = { new: '待审核', contacted: '已联系', approved: '已通过', invalid: '未通过' } as Record<string, string>;
 const SEC = Object.fromEntries(SECTIONS.map((s) => [s.key, s.name])) as Record<string, string>;
 const EXPORTS = { accounts: '账号与积分', ledger: '积分流水', claims: '申报记录', orders: '兑换订单', leads: '入会申请' } as const;

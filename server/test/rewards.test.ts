@@ -162,4 +162,31 @@ describe('兑换订单处理', () => {
     expect((await prisma.reward.findUnique({ where: { id: r.id } }))!.stock).toBe(2);
     expect((await reconcile(prisma)).ok).toBe(true);
   });
+  it('商户自行取消：只限待处理且本账号的订单，退回积分与库存；与后台并发取消只退一次', async () => {
+    const admin = await api.adminLogin();
+    const s = await storeWith(admin, '13800000007', 100);
+    const other = await storeWith(admin, '13800000008', 0);
+    const r = await reward(admin, { cost: 40, stock: 3 });
+    const a = (await order(s, r.id)).body.data, b = (await order(s, r.id)).body.data;
+    expect(await account(s)).toMatchObject({ points: 20, annual: 100 });
+
+    const cancel = (who: { token: string; accountId: string }, id: string) => api.post(`/api/orders/${id}/cancel`, { token: who.token, account: who.accountId });
+    expect((await cancel(other, a.id)).status).toBe(404);
+    expect((await cancel(s, a.id)).status).toBe(200);
+    expect((await cancel(s, a.id)).body.code).toBe('NOT_PENDING');
+    expect(await account(s)).toMatchObject({ points: 60, annual: 100 });
+    expect((await prisma.reward.findUnique({ where: { id: r.id } }))!.stock).toBe(2);
+    const mine = (await api.get('/api/orders/mine', { token: s.token, account: s.accountId })).body.data.items;
+    expect(mine.find((o: any) => o.id === a.id)).toMatchObject({ status: 'cancelled', reason: '商户自行取消' });
+
+    // 后台已开始处理的订单不能自行取消
+    expect((await api.patch(`/api/admin/orders/${b.id}`, { token: admin, body: { status: 'processing' } })).status).toBe(200);
+    expect((await cancel(s, b.id)).body.code).toBe('NOT_PENDING');
+
+    const c = (await order(s, r.id)).body.data;
+    const res = await Promise.all([cancel(s, c.id), cancel(s, c.id), api.patch(`/api/admin/orders/${c.id}`, { token: admin, body: { status: 'cancelled' } })]);
+    expect(res.filter((x) => x.status === 200)).toHaveLength(1);
+    expect((await account(s)).points).toBe(60);
+    expect((await reconcile(prisma)).ok).toBe(true);
+  });
 });
