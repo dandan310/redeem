@@ -16,6 +16,8 @@ export default async function setup() {
   const db = new pg.Client({ connectionString: url.toString() });
   await db.connect();
   await db.query('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+  // 与部署环境一致（docker-compose.db.yml 设了 TZ=Asia/Shanghai），用来验证时间写入不受数据库默认时区影响
+  await db.query(`ALTER DATABASE "${dbName}" SET timezone = 'Asia/Shanghai'`);
   await db.end();
   execSync('npx prisma migrate deploy', { env: { ...process.env, DATABASE_URL: url.toString() }, stdio: 'pipe' });
 }
