@@ -21,6 +21,8 @@ const schema = z
     CORS_ORIGIN: z.string().default(''),
     // 反向代理（Nginx / SLB）后面运行时打开，才能取到真实客户端 IP
     TRUST_PROXY: z.coerce.boolean().default(false),
+    // 站点挂在子路径下时填写（如 /redeem，Nginx 把 /redeem/api/ 反代到本服务的 /api/）：本地图片地址带上这个前缀；挂在根路径留空
+    BASE_PATH: z.string().regex(/^(\/[\w-]+)*$/, 'BASE_PATH 应为空或形如 /redeem').default(''),
     // 本地联调：由本服务直接提供商户端页面（仓库根目录），并让 /config.js 打开接口模式；生产环境由 Nginx 提供静态文件
     WEB_ROOT: z.string().default(''),
     // 图片存储：local 存 UPLOAD_DIR（相对路径按服务启动目录解析）；oss 存阿里云 OSS（私有 Bucket，公开图片对象设为公共读）

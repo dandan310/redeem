@@ -1,11 +1,12 @@
 /* 内容文档：允许的 key 与校验（图片字段只能是本系统的公开文件、演示素材或 https 地址，防止注入页面） */
+import { env } from '../env.ts';
 import { badRequest } from './errors.ts';
 
 export const CONTENT_KEYS = ['rules', 'join', 'about', 'stats', 'banners', 'follow', 'friends', 'rotation', 'topics', 'staff', 'academy'] as const;
 export type ContentKey = (typeof CONTENT_KEYS)[number];
 
 const IMAGE_FIELDS = new Set(['image', 'longImage', 'detailImage', 'photo', 'poster', 'qr', 'coverUrl']);
-const IMAGE_RE = /^(?:\/api\/files\/public\/[\w./-]+|assets\/[\w./-]+|https:\/\/[^\s"'<>`\\]+)$/;
+const IMAGE_RE = new RegExp('^(?:' + env.BASE_PATH.replace(/\//g, '\\/') + String.raw`\/api\/files\/public\/[\w./-]+|assets\/[\w./-]+|https:\/\/[^\s"'<>\`\\]+)$`);
 const UNSAFE = /["'<>`\\\s]/; // 链接字段会进 href / data 属性
 const MAX_BYTES = 512 * 1024;
 

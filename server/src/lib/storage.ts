@@ -13,7 +13,7 @@ import { env } from '../env.ts';
 import { badRequest } from './errors.ts';
 import { sameHash } from './crypto.ts';
 
-export const FILE_PREFIX = '/api/files/';
+export const FILE_PREFIX = env.BASE_PATH + '/api/files/'; // 子路径部署时带前缀，如 /redeem/api/files/
 const ROOT = path.resolve(env.UPLOAD_DIR);
 const TYPES: Record<string, { ext: string; magic: (b: Buffer) => boolean }> = {
   'image/jpeg': { ext: 'jpg', magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
