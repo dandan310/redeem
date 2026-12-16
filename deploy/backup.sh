@@ -14,3 +14,5 @@ pg_restore --list "$file" > /dev/null # 校验备份文件可读
 echo "$(date '+%F %T') 备份完成 $file ($(du -h "$file" | cut -f1))"
 if [ -n "${OSS_BACKUP:-}" ]; then ossutil cp "$file" "$OSS_BACKUP"; fi
 find "$BACKUP_DIR" -name 'lsl-*.dump' -mtime +"$KEEP_DAYS" -delete
+# 测试环境数据库在 Docker 里（docker-compose.db.yml）时，宿主机不用装 pg_dump，可以直接：
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml exec -T db pg_dump -U lsl --format=custom lsl > /data/backup/lsl-$(date +%Y%m%d).dump

@@ -61,7 +61,7 @@
     function ref(a) { if (a) put(merchantOf({ id: a.id, kind: a.kind, name: a.name, code: a.code })); return a ? a.id : ''; }
 
     db.districts = S.districts.map(function (d) { return { id: d.id, name: d.name, desc: '', order: d.sort, active: d.active }; });
-    db.claims = S.pending.concat(S.recent.filter(function (c) { return c.status !== 'pending'; })).map(function (c) {
+    db.claims = S.pending.concat(S.recent.filter(function (c) { return c.status !== 'pending' && c.status !== 'withdrawn'; })).map(function (c) {
       return { id: c.id, merchantId: ref(c.account), userId: user(c.user && { id: 'u-' + c.id, phone: c.user.phone, name: c.user.name }), taskId: c.taskId, projectId: c.projectId || '', amount: c.amount || 0, section: c.section, title: c.title,
         points: c.points, note: c.note || '', image: (c.imageUrls || [])[0] || '', status: c.status, reason: c.reason || '', createdAt: ts(c.createdAt), reviewedAt: ts(c.reviewedAt) };
     });

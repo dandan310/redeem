@@ -257,6 +257,12 @@
     var key = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
     return req('POST', '/orders', { rewardId: rid }, { account: mid, headers: { 'Idempotency-Key': key } }).then(function (r) { return after(r, { order: r.data }); });
   };
+  LSL.withdrawClaim = function (mid, cid) {
+    return req('POST', '/claims/' + encodeURIComponent(cid) + '/withdraw', {}, { account: mid }).then(function (r) { return after(r); });
+  };
+  LSL.cancelMyOrder = function (mid, oid) {
+    return req('POST', '/orders/' + encodeURIComponent(oid) + '/cancel', {}, { account: mid }).then(function (r) { return after(r); });
+  };
   // 首页统计：自动统计项用服务端口径（GET /stats）
   LSL.statValue = function (st) {
     if (st.mode === 'manual') return st.value;

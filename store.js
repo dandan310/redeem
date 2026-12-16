@@ -628,6 +628,20 @@
       db.claims.push(c); save(); return { ok: true, claim: c };
     },
     redeem: function (mid, rid, userId) { var r = redeemInto(load(), mid, rid, userId); if (r.ok) save(); return r; },
+    // 商户撤回审核中的申报（凭证保留，不发分）
+    withdrawClaim: function (mid, cid) {
+      var c = findIn(load().claims, cid);
+      if (!c || c.merchantId !== mid) return { ok: false, msg: '申报不存在' };
+      if (c.status !== 'pending') return { ok: false, msg: '该申报已审核，不能撤回' };
+      c.status = 'withdrawn'; save(); return { ok: true };
+    },
+    // 商户自行取消待处理的兑换订单：与后台取消相同，退回积分与库存
+    cancelMyOrder: function (mid, oid) {
+      var o = findIn(load().orders, oid);
+      if (!o || o.merchantId !== mid) return { ok: false, msg: '订单不存在' };
+      if (o.status !== '待处理') return { ok: false, msg: '订单已在处理，不能自行取消，请联系运营人员' };
+      return LSL.cancelOrder(oid, '商户自行取消');
+    },
 
     /* 入会申请：麓商友 / 麓商同行成员，后台人工审核 */
     submitLead: function (d) {

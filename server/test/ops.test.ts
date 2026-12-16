@@ -17,6 +17,14 @@ async function store(admin: string, phone: string) {
 }
 
 describe('阿里云签名（官方文档示例）', () => {
+  it('数据库默认时区不是 UTC 时，写入的时间仍然正确', async () => {
+    const at = new Date('2026-01-01T00:00:00Z');
+    const u = await prisma.user.create({ data: { phone: '13900000001', lastLoginAt: at } });
+    const [row] = await prisma.$queryRaw<{ tz: string; utc: string }[]>`SELECT current_setting('TimeZone') AS tz, (last_login_at AT TIME ZONE 'UTC')::text AS utc FROM users WHERE id = ${u.id}::uuid`;
+    expect(row).toEqual({ tz: 'UTC', utc: '2026-01-01 00:00:00' });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).lastLoginAt).toEqual(at);
+  });
+
   it('短信 RPC 签名', () => {
     const { signature } = popSign(
       {
