@@ -299,6 +299,11 @@ button.contrib-row.on { background: rgba(17, 17, 17, .05); }
 /* 会员详细：长图 */
 .member-detail { margin: -4px -18px 0; }
 .member-detail img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
+/* 关于商联 · 轮值商户 */
+.card.rotation { padding: 12px 14px; }
+.card.rotation .rt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.card.rotation.now { border-left: 3px solid #111; }
+.card.rotation .staff-row { padding: 0; border: 0; }
 
 /* 活动分类 / 参与对象 */
 .chip.cat { background: #111; color: #f0f1ee; border-color: #111; }
