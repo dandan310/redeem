@@ -505,27 +505,18 @@
     var db = LSL.db(), ab = db.content.about, staff = visibleStaff();
     var topic = db.content.topics.filter(function (t) { return t.id === state.topic; })[0] || db.content.topics[0];
     var h = '<div class="mono" style="margin-bottom:6px">ABOUT · 麓商联</div><h2 class="sec-title"><span class="marker">关于商联</span></h2>';
-    h += '<section class="block" style="margin-top:6px">' + secHead(1, 4, '遇到问题找谁', 'HELP');
+    h += '<section class="block" style="margin-top:6px">' + secHead(1, 3, '遇到问题找谁', 'HELP');
     h += '<div class="topics rv">' + db.content.topics.map(function (t) { return '<button data-topic="' + t.id + '" class="' + (topic && t.id === topic.id ? 'on' : '') + '">' + esc(t.name) + '</button>'; }).join('') + '</div>';
     var s = topic && staffOf(topic.staffId);
     if (s) h += '<div class="card contact rv"><div class="staff-row">' + ava(s.name, s.color, s.photo) + '<div class="info"><b>' + esc(s.name) + '</b><span class="t">' + esc(s.title) + '</span><p>负责：' + esc(s.duties) + '</p></div></div>' +
       (s.wechat ? '<span class="tel">微信 ' + esc(s.wechat) + '</span>' : '') + '<div class="acts"><button class="btn sm green" data-copy="' + esc(s.wechat) + '">复制微信号</button></div></div>';
     h += '</section>';
-    var rot = (db.content.rotation || []).filter(function (r) { return r.active; });
-    if (rot.length) {
-      h += '<section class="block">' + secHead(2, 4, '轮值商户', 'ROTATION');
-      h += '<div class="task-list">' + rot.map(function (r, i) {
-        var m = r.merchantId ? LSL.find('merchants', r.merchantId) : null, name = r.name || (m ? m.name : '');
-        return '<div class="card rotation rv' + (i ? '' : ' now') + '"><div class="rt-top"><span class="chip ' + (i ? 'plain' : 'member') + '">' + (i ? '下期' : '本期轮值') + '</span><span class="mono">' + esc(r.period) + '</span></div>' +
-          '<div class="staff-row">' + ava(name, ['#c39bd3', '#8fd1c1', '#9fb8e6', '#e8a7c8'][i % 4]) + '<div class="info"><b>' + esc(name) + '</b>' + (m ? '<span class="t">' + esc(m.category) + (m.unit ? ' · ' + esc(m.unit) : '') + '</span>' : '') + '<p>' + esc(r.intro) + '</p></div></div></div>';
-      }).join('') + '</div></section>';
-    }
-    h += '<section class="block">' + secHead(3, 4, '工作人员', staff.length + ' 位');
+    h += '<section class="block">' + secHead(2, 3, '工作人员', staff.length + ' 位');
     h += '<div class="task-list">' + staff.map(function (x) {
       return '<div class="card staff-row rv">' + ava(x.name, x.color, x.photo) + '<div class="info"><b>' + esc(x.name) + '</b><span class="t">' + esc(x.title) + '</span><p>' + esc(x.duties) + '</p></div>' + (x.wechat ? '<div class="acts"><button class="btn sm green" data-copy="' + esc(x.wechat) + '">复制微信</button></div>' : '') + '</div>';
     }).join('') + '</div></section>';
-    h += '<section class="block">' + secHead(4, 4, '麓商联', 'ABOUT') + '<div class="card rv"><p style="font-size:14px;line-height:1.75">' + esc(ab.intro) + '</p><p class="heavy" style="margin-top:12px;font-size:16px">' + esc(ab.mission) + '</p></div>';
-    h += '<button class="btn block rv" style="margin-top:16px" data-push="join">了解麓客商业与机构联合会</button></section>';
+    h += '<section class="block">' + secHead(3, 3, '麓商联', 'ABOUT') + '<div class="card rv"><p style="font-size:14px;line-height:1.75">' + esc(ab.intro) + '</p><p class="heavy" style="margin-top:12px;font-size:16px">' + esc(ab.mission) + '</p></div>';
+    h += '<button class="btn block rv" style="margin-top:16px" data-push="join">了解麓客商业与机构联合会会员权益</button></section>';
     return h + footer();
   }
 
